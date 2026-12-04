@@ -1,0 +1,309 @@
+/*
+ * Material 3 design tokens and base styles for rubycast (Figma "04 · Material 3 bileşenleri").
+ * All colors, shapes, elevations, typography scales and motion timings live here as CSS custom properties
+ * so components never hardcode theme colors.
+ *
+ * rubycast için Material 3 tasarım belirteçleri ve temel stiller (Figma "04 · Material 3 bileşenleri").
+ * Bütün renkler, şekiller, yükseklikler, tip ölçekleri ve hareket süreleri burada CSS değişkeni olarak durur;
+ * bileşenler tema renklerini ham olarak yazmaz.
+ */
+
+:root {
+  /* Dark theme Material 3 roles / Koyu tema Material 3 rolleri */
+  color-scheme: dark;
+  --m3-primary: #ffb2b9;
+  --m3-on-primary: #67001f;
+  --m3-primary-container: #8c1830;
+  --m3-on-primary-container: #ffdadb;
+  --m3-secondary-container: #5d3f42;
+  --m3-on-secondary-container: #ffdadb;
+  --m3-tertiary: #e8c08e;
+  --m3-error: #ffb4ab;
+  --m3-on-error: #690005;
+  --m3-error-container: #93000a;
+  --m3-on-error-container: #ffdad6;
+  --m3-success: #8fd5a6;
+  --m3-surface: #1a1112;
+  --m3-on-surface: #f0dedf;
+  --m3-on-surface-variant: #d7c1c3;
+  --m3-surface-container-lowest: #140c0d;
+  --m3-surface-container-low: #22191a;
+  --m3-surface-container: #271d1e;
+  --m3-surface-container-high: #322828;
+  --m3-surface-container-highest: #3d3233;
+  --m3-outline: #a08c8e;
+  --m3-outline-variant: #524345;
+  --m3-inverse-surface: #f0dedf;
+  --m3-inverse-on-surface: #382e2f;
+  /* Inverse primary is the opposite theme's primary for actions on inverse surfaces (e.g. Snackbar).
+   * Ters birincil renk, ters yüzeylerdeki eylemler (ör. Bildirim) için karşı temanın birincil rengidir. */
+  --m3-inverse-primary: #a8253d;
+
+  /* Shape scale / Şekil ölçeği */
+  --sekil-xs: 4px;
+  --sekil-s: 8px;
+  --sekil-m: 12px;
+  --sekil-l: 16px;
+  --sekil-xl: 28px;
+  --sekil-tam: 999px;
+
+  /* Elevation shadows (only 2 levels; cards & menus use --kat-2).
+   * Yükseklik gölgeleri (yalnızca 2 düzey; kartlar ve menüler --kat-2 kullanır). */
+  --kat-1: 0 1px 2px rgba(0, 0, 0, 0.36), 0 1px 3px 1px rgba(0, 0, 0, 0.22);
+  --kat-2: 0 2px 6px 2px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.48);
+
+  /* Motion: M3 standard easing / Hareket: M3 standart eğri */
+  --egri-standart: cubic-bezier(0.2, 0, 0, 1);
+  --sure-kisa: 100ms;
+  --sure-orta: 250ms;
+
+  /* Typography / Yazı tipi */
+  --yazi: Roboto, system-ui, sans-serif;
+  --yazi-kod: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+}
+
+/* Light theme when explicitly chosen / Açık tema açıkça seçildiğinde */
+:root[data-tema="acik"] {
+  color-scheme: light;
+  --m3-primary: #a8253d;
+  --m3-on-primary: #ffffff;
+  --m3-primary-container: #ffdadb;
+  --m3-on-primary-container: #40000f;
+  --m3-secondary-container: #ffdadb;
+  --m3-on-secondary-container: #2c1516;
+  --m3-tertiary: #775a2f;
+  --m3-error: #ba1a1a;
+  --m3-on-error: #ffffff;
+  --m3-error-container: #ffdad6;
+  --m3-on-error-container: #410002;
+  --m3-success: #1f6c3f;
+  --m3-surface: #fff8f7;
+  --m3-on-surface: #22191a;
+  --m3-on-surface-variant: #524345;
+  --m3-surface-container-lowest: #ffffff;
+  --m3-surface-container-low: #fff0f0;
+  --m3-surface-container: #fceaea;
+  --m3-surface-container-high: #f6e4e4;
+  --m3-surface-container-highest: #f0dedf;
+  --m3-outline: #857374;
+  --m3-outline-variant: #d7c1c3;
+  --m3-inverse-surface: #382e2f;
+  --m3-inverse-on-surface: #feeded;
+  --m3-inverse-primary: #ffb2b9;
+
+  --kat-1: 0 1px 2px rgba(34, 25, 26, 0.16), 0 1px 3px 1px rgba(34, 25, 26, 0.08);
+  --kat-2: 0 2px 6px 2px rgba(34, 25, 26, 0.14), 0 1px 2px rgba(34, 25, 26, 0.22);
+}
+
+/* System theme follows OS preference / Sistem teması işletim sistemi tercihini izler */
+@media (prefers-color-scheme: light) {
+  :root[data-tema="sistem"] {
+    color-scheme: light;
+    --m3-primary: #a8253d;
+    --m3-on-primary: #ffffff;
+    --m3-primary-container: #ffdadb;
+    --m3-on-primary-container: #40000f;
+    --m3-secondary-container: #ffdadb;
+    --m3-on-secondary-container: #2c1516;
+    --m3-tertiary: #775a2f;
+    --m3-error: #ba1a1a;
+    --m3-on-error: #ffffff;
+    --m3-error-container: #ffdad6;
+    --m3-on-error-container: #410002;
+    --m3-success: #1f6c3f;
+    --m3-surface: #fff8f7;
+    --m3-on-surface: #22191a;
+    --m3-on-surface-variant: #524345;
+    --m3-surface-container-lowest: #ffffff;
+    --m3-surface-container-low: #fff0f0;
+    --m3-surface-container: #fceaea;
+    --m3-surface-container-high: #f6e4e4;
+    --m3-surface-container-highest: #f0dedf;
+    --m3-outline: #857374;
+    --m3-outline-variant: #d7c1c3;
+    --m3-inverse-surface: #382e2f;
+    --m3-inverse-on-surface: #feeded;
+    --m3-inverse-primary: #ffb2b9;
+
+    --kat-1: 0 1px 2px rgba(34, 25, 26, 0.16), 0 1px 3px 1px rgba(34, 25, 26, 0.08);
+    --kat-2: 0 2px 6px 2px rgba(34, 25, 26, 0.14), 0 1px 2px rgba(34, 25, 26, 0.22);
+  }
+}
+
+/* Respect reduced motion: zero out durations so transitions and spinners stop.
+ * Azaltılmış hareket tercihine saygı duy: süreleri sıfırla, geçişler ve dönen yaylar dursun. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sure-kisa: 0ms;
+    --sure-orta: 0ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--m3-surface);
+  color: var(--m3-on-surface);
+  font-family: var(--yazi);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+input {
+  user-select: text;
+}
+
+/* M3 focus ring: 2px primary, 2px offset / M3 odak halkası: 2px birincil renk, 2px dışarıda */
+:focus-visible {
+  outline: 2px solid var(--m3-primary);
+  outline-offset: 2px;
+}
+
+/* Material 3 typography scale utility classes / Material 3 tip ölçeği yardımcı sınıfları */
+.m3-headline-s {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.m3-title-l {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.m3-title-m {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+}
+
+.m3-title-s {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+.m3-body-l {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0.25px;
+}
+
+.m3-body-m {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0.25px;
+}
+
+.m3-body-s {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+}
+
+.m3-label-l {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+.m3-label-m {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+/* Shared spinning arc keyframes for active work indicators (scan / QR wait).
+ * Etkin iş göstergeleri (tarama / QR bekleme) için ortak dönen yay animasyonu. */
+@keyframes m3-don {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.m3-donen-yay {
+  display: block;
+  flex-shrink: 0;
+  animation: m3-don 900ms linear infinite;
+}
+
+/* Subtle scrollbars / Sade kaydırma çubukları */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--m3-outline-variant);
+  border-radius: var(--sekil-tam);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--m3-outline);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}

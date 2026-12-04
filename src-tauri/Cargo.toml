@@ -1,0 +1,34 @@
+[package]
+name = "rubycast"
+version = "0.1.0"
+description = "rubycast: find, pair and mirror Android phones on the local network with scrcpy (rubyyard family)"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[lib]
+# Desktop only, so a plain Rust library is enough (rubychat also needs staticlib/cdylib for Android).
+# Yalnızca masaüstü; düz bir Rust kütüphanesi yeter (rubychat Android için staticlib/cdylib de ister).
+name = "rubycast_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# process: adb/scrcpy children; io-util: reading output lines; net: TCP sockets to scrcpy-server.
+# process: adb/scrcpy alt süreçleri; io-util: çıktı satırlarını okuma; net: scrcpy-server'a TCP soketleri.
+tokio = { version = "1", features = ["process", "sync", "time", "macros", "rt-multi-thread", "io-util", "net"] }
+anyhow = "1"
+thiserror = "2"
+# mDNS browsing for adb wireless debugging (_adb-tls-connect / _adb-tls-pairing). MIT OR Apache-2.0.
+# adb kablosuz hata ayıklaması için mDNS taraması (_adb-tls-connect / _adb-tls-pairing). MIT OR Apache-2.0.
+mdns-sd = "0.19"
+# The pairing QR code, rendered as SVG text only (no image crate). MIT OR Apache-2.0.
+# Eşleştirme QR kodu, yalnızca SVG metni olarak (görüntü paketi yok). MIT OR Apache-2.0.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+rand = "0.9"
+# ~/.config, ~/Resimler (XDG Pictures), ~/Videolar (XDG Videos). MIT OR Apache-2.0.
+dirs = "6"
