@@ -2,6 +2,7 @@
 
 Linux masaüstü uygulaması: aynı ağdaki Android telefonları bulur (adb kablosuz hata ayıklama, mDNS), eşleştirir (QR / 6 haneli kod / IP), bağlanır ve **scrcpy** ile ekranı yansıtır. rubyyard ailesinden (rubyyard forumu, rubychat).
 
+- Son durum, kararlar ve geçmiş notlar: `docs/DURUM.md`.
 - Tasarım: Figma `0EhZpFo5rAmuzjcFG5DROp` (01 Bilgi mimarisi, 02 Temeller ve bileşenler, 03 Masaüstü ekranları). Görseller `docs/tasarim/*.png`. Kullanıcı 2026-12-04'te onayladı.
 - Teknoloji: **Tauri 2** (Rust) + **Svelte 5 + TypeScript** (Vite). rubychat ile aynı yığın (`~/Projeler/rubychat` örnek alınabilir).
 - Geliştirme kabuğu: `nix develop` (flake.nix). `nix develop -c npm run tauri dev`.
