@@ -559,7 +559,6 @@ impl Akis {
 struct OturumBilgisi {
     kimlik: String,
     seri: String,
-    profil: Profil,
     adb: Adb,
     scrcpy: PathBuf,
     sunucu_yolu: PathBuf,
@@ -611,7 +610,7 @@ pub async fn baslat(
         tampon: Mutex::new(GopTamponu::default()),
         forward_port: Mutex::new(None),
         ekran_kapali: Mutex::new(false),
-        profil: Mutex::new(profil.clone()),
+        profil: Mutex::new(profil),
         ses_sureci: Mutex::new(None),
         scrcpy: scrcpy.clone(),
         baglanti,
@@ -626,7 +625,7 @@ pub async fn baslat(
     }
     uyg.tarama.uyandir();
 
-    let bilgi = OturumBilgisi { kimlik, seri, profil, adb, scrcpy, sunucu_yolu, surum };
+    let bilgi = OturumBilgisi { kimlik, seri, adb, scrcpy, sunucu_yolu, surum };
     tauri::async_runtime::spawn(oturum_dongusu(app, uyg, bilgi, tutamac, durdur_rx));
     Ok(())
 }
