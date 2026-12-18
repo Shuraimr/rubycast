@@ -495,8 +495,8 @@
     gap: 6px;
     padding: 4px 10px;
     border-radius: var(--sekil-s);
-    background: rgba(0, 0, 0, 0.72);
-    color: #ffffff;
+    background: var(--onizleme-kaplama);
+    color: var(--onizleme-yazi);
     font-variant-numeric: tabular-nums;
   }
 
@@ -523,7 +523,7 @@
   }
 
   .onizleme-kaplama.kopuk {
-    background: rgba(0, 0, 0, 0.42);
+    background: var(--onizleme-kaplama-hafif);
     color: var(--m3-on-surface);
   }
 

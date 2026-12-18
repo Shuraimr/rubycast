@@ -1,8 +1,10 @@
 <script lang="ts">
-  // Material 3 icon button: 40×40 circular target with 24px icon, accessible label and M3 plain tooltip.
-  // Supports standart, dolu, ton, cizgi and secili (toggled inverse-surface) variants.
-  // Material 3 ikon düğmesi: 40×40 yuvarlak hedef, 24px ikon, erişilebilir etiket ve M3 sade ipucu.
-  // standart, dolu, ton, cizgi ve secili (açık/kapalı ters yüzey) stillerini destekler.
+  // Material 3 icon button: 40×40 circular target with 24px icon (compact: 36×36 with 20px icon), accessible label and
+  // M3 plain tooltip. Supports standart, dolu, ton, cizgi, kritik (destructive: critical icon on a 30% critical tint)
+  // and secili (toggled inverse-surface) variants.
+  // Material 3 ikon düğmesi: 40×40 yuvarlak hedef, 24px ikon (kompakt: 36×36, 20px ikon), erişilebilir etiket ve M3 sade
+  // ipucu. standart, dolu, ton, cizgi, kritik (yıkıcı: %30 kritik tonu üstünde kritik simge) ve secili (açık/kapalı
+  // ters yüzey) stillerini destekler.
   import Ikon from "../ikonlar/Ikon.svelte";
   import type { IkonAdi } from "../ikonlar/yollar";
   import Ipucu from "./Ipucu.svelte";
@@ -10,7 +12,7 @@
   interface Props {
     ikon: IkonAdi;
     etiket: string;
-    tur?: "standart" | "dolu" | "ton" | "cizgi" | "secili";
+    tur?: "standart" | "dolu" | "ton" | "cizgi" | "kritik" | "secili";
     kisayol?: string;
     ipucuKonum?: "alt" | "ust" | "sag" | "sol";
     etkin?: boolean;
@@ -47,7 +49,7 @@
   aria-pressed={etkin !== undefined ? etkin : undefined}
   {onclick}
 >
-  <Ikon ad={ikon} boyut={24} kalinlik={1.75} />
+  <Ikon ad={ikon} boyut={kucuk ? 20 : 24} kalinlik={1.75} />
 </button>
 
 <Ipucu hedef={el} metin={etiket} {kisayol} konum={ipucuKonum} />
@@ -116,6 +118,11 @@
     background: transparent;
     color: var(--m3-on-surface-variant);
     border: 1px solid var(--m3-outline-variant);
+  }
+
+  .kritik {
+    background: color-mix(in srgb, var(--kritik) 30%, var(--zemin));
+    color: var(--kritik);
   }
 
   .secili {

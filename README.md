@@ -42,3 +42,7 @@ nix develop -c npm run build
 ## License
 
 AGPL-3.0-or-later.
+
+## Credits
+
+Colour palettes (shared with the RUBY launcher) follow the official colours of Everforest, Catppuccin, Gruvbox, Nord, Rosé Pine and Tokyo Night, all MIT licensed.

@@ -97,6 +97,9 @@ export const tr = {
     davranis: "Davranış",
     sesiAktar: "Sesi aktar",
     ekraniKapat: "Telefon ekranını kapat",
+    // Why: with the screen off, pressing the phone's own power button puts Android to sleep and the stream stops.
+    // Neden: ekran kapalıyken telefonun güç tuşuna basmak Android'i uyutur ve akış durur.
+    ekraniKapatIpucu: "Açıkken telefonun güç tuşuna basma: telefon uyur ve görüntü durur.",
     uyanikTut: "Uyanık tut",
     uyanikTutIpucu: "Sonraki yansıtmada geçerli",
     kisayolTusu: "Kısayol tuşu",
@@ -170,6 +173,9 @@ sudo modprobe v4l2loopback`,
 
   yansitma: {
     listeyeDon: "Cihaz listesine dön",
+    // Device name and link info live in the tooltip of the "back to devices" button (the mirror view has no top bar).
+    // Cihaz adı ve bağlantı bilgisi "cihazlara dön" düğmesinin ipucunda durur (yansıtma görünümünde üst çubuk yok).
+    listeyeDonBilgili: (ad: string, bilgi: string) => `Cihaz listesine dön · ${ad} · ${bilgi}`,
     baglaniyor: "Bağlanıyor…",
     goruntuBekleniyor: "Görüntü bekleniyor…",
     baglantiKoptuYeniden: (deneme: number, maks: number) =>
@@ -255,7 +261,33 @@ sudo modprobe v4l2loopback`,
 
   ayarlar: {
     baslik: "Ayarlar",
+    gorunum: "Görünüm",
     tema: "Tema",
+    palet: "Renk paleti",
+    paletler: {
+      ruby: "RUBY",
+      everforest: "Everforest",
+      catppuccin: "Catppuccin",
+      gruvbox: "Gruvbox",
+      nord: "Nord",
+      rosepine: "Rosé Pine",
+      tokyonight: "Tokyo Night",
+    },
+    rubySema: "RUBY renk şeması",
+    rubySemalari: {
+      tela: "Tela",
+      yakut: "Yakut",
+      gece: "Gece",
+      lavanta: "Lavanta",
+      kehribar: "Kehribar",
+    },
+    catppuccinTadi: "Catppuccin tadı",
+    catppuccinTatlari: {
+      frappe: "Frappé",
+      macchiato: "Macchiato",
+      mocha: "Mocha",
+    },
+    catppuccinAcikNotu: "Açık temada her zaman Latte kullanılır.",
     temaSistem: "Sistem",
     temaKoyu: "Koyu",
     temaAcik: "Açık",

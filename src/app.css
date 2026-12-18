@@ -1,45 +1,79 @@
 /*
- * Material 3 design tokens and base styles for rubycast (Figma "04 · Material 3 bileşenleri").
- * All colors, shapes, elevations, typography scales and motion timings live here as CSS custom properties
- * so components never hardcode theme colors.
+ * Design tokens and base styles for rubycast (Figma "04 · Material 3 bileşenleri" + "06 · v1 güncel" G2).
+ * Colours come from the RUBY launcher token names (--zemin, --yuzey-1..3, --kenar, --yazi, --yazi-2, --ton, --ton-ustu,
+ * --vurgu, --vurgu-ustu, --uyari, --kritik, --tamam). `src/lib/paletler.ts` writes the real values onto <html> at run
+ * time for the chosen palette; the block below is only the first-paint fallback (Tela dark) so there is no white flash.
+ * The Material 3 role names (--m3-*) are aliases of those tokens: components keep using M3 roles, the palette decides.
+ * No component hardcodes a colour: everything is a variable defined here.
  *
- * rubycast için Material 3 tasarım belirteçleri ve temel stiller (Figma "04 · Material 3 bileşenleri").
- * Bütün renkler, şekiller, yükseklikler, tip ölçekleri ve hareket süreleri burada CSS değişkeni olarak durur;
- * bileşenler tema renklerini ham olarak yazmaz.
+ * rubycast tasarım belirteçleri ve temel stiller (Figma "04 · Material 3 bileşenleri" + "06 · v1 güncel" G2).
+ * Renkler RUBY launcher token adlarından gelir (--zemin, --yuzey-1..3, --kenar, --yazi, --yazi-2, --ton, --ton-ustu,
+ * --vurgu, --vurgu-ustu, --uyari, --kritik, --tamam). `src/lib/paletler.ts` seçili palet için gerçek değerleri çalışma
+ * anında <html> üstüne yazar; aşağıdaki blok yalnızca ilk boyama yedeğidir (Tela koyu), böylece beyaz parlama olmaz.
+ * Material 3 rol adları (--m3-*) bu token'ların takma adlarıdır: bileşenler M3 rollerini kullanır, rengi palet belirler.
+ * Hiçbir bileşen renk yazmaz: her şey burada tanımlı değişkenlerdir.
  */
 
 :root {
-  /* Dark theme Material 3 roles / Koyu tema Material 3 rolleri */
   color-scheme: dark;
-  --m3-primary: #ffb2b9;
-  --m3-on-primary: #67001f;
-  --m3-primary-container: #8c1830;
-  --m3-on-primary-container: #ffdadb;
-  --m3-secondary-container: #5d3f42;
-  --m3-on-secondary-container: #ffdadb;
-  --m3-tertiary: #e8c08e;
-  --m3-tertiary-container: #5c431a;
-  --m3-on-tertiary-container: #ffdfba;
-  --m3-error: #ffb4ab;
-  --m3-on-error: #690005;
-  --m3-error-container: #93000a;
-  --m3-on-error-container: #ffdad6;
-  --m3-success: #8fd5a6;
-  --m3-surface: #1a1112;
-  --m3-on-surface: #f0dedf;
-  --m3-on-surface-variant: #d7c1c3;
-  --m3-surface-container-lowest: #140c0d;
-  --m3-surface-container-low: #22191a;
-  --m3-surface-container: #271d1e;
-  --m3-surface-container-high: #322828;
-  --m3-surface-container-highest: #3d3233;
-  --m3-outline: #a08c8e;
-  --m3-outline-variant: #524345;
-  --m3-inverse-surface: #f0dedf;
-  --m3-inverse-on-surface: #382e2f;
-  /* Inverse primary is the opposite theme's primary for actions on inverse surfaces (e.g. Snackbar).
-   * Ters birincil renk, ters yüzeylerdeki eylemler (ör. Bildirim) için karşı temanın birincil rengidir. */
-  --m3-inverse-primary: #a8253d;
+
+  /* Launcher tokens, first-paint fallback = Tela dark / Launcher token'ları, ilk boyama yedeği = Tela koyu */
+  --zemin: #101414;
+  --yuzey-1: #161b1b;
+  --yuzey-2: #1c2222;
+  --yuzey-3: #242b2b;
+  --kenar: #34403f;
+  --yazi: #e6edec;
+  --yazi-2: #9daaa8;
+  --ton: #12403c;
+  --ton-ustu: #b5f0e6;
+  --vurgu: #5ed8c6;
+  --vurgu-ustu: #00201c;
+  --uyari: #f2c14e;
+  --kritik: #ef6b6b;
+  --tamam: #7fd8a8;
+
+  /* Material 3 roles as aliases of the tokens (mapping follows the launcher's toMaterialScheme).
+   * Derived tones use color-mix so they follow every palette in light and dark.
+   * Token'ların takma adı olarak Material 3 rolleri (eşleme launcher'ın toMaterialScheme'ini izler).
+   * Türetilen tonlar color-mix kullanır; her palette ve hem açık hem koyu kipte uyum sağlar. */
+  --m3-primary: var(--vurgu);
+  --m3-on-primary: var(--vurgu-ustu);
+  --m3-primary-container: var(--ton);
+  --m3-on-primary-container: var(--ton-ustu);
+  --m3-secondary-container: var(--ton);
+  --m3-on-secondary-container: var(--ton-ustu);
+  --m3-tertiary: var(--uyari);
+  --m3-tertiary-container: color-mix(in srgb, var(--uyari) 18%, var(--yuzey-2));
+  --m3-on-tertiary-container: var(--uyari);
+  --m3-error: var(--kritik);
+  --m3-on-error: var(--zemin);
+  --m3-error-container: color-mix(in srgb, var(--kritik) 20%, var(--yuzey-2));
+  --m3-on-error-container: var(--kritik);
+  --m3-success: var(--tamam);
+  --m3-surface: var(--zemin);
+  --m3-on-surface: var(--yazi);
+  --m3-on-surface-variant: var(--yazi-2);
+  --m3-surface-container-lowest: var(--zemin);
+  --m3-surface-container-low: var(--yuzey-1);
+  --m3-surface-container: var(--yuzey-1);
+  --m3-surface-container-high: var(--yuzey-3);
+  --m3-surface-container-highest: var(--yuzey-3);
+  --m3-outline: color-mix(in srgb, var(--kenar) 55%, var(--yazi-2));
+  --m3-outline-variant: var(--kenar);
+  --m3-inverse-surface: var(--yazi);
+  --m3-inverse-on-surface: var(--zemin);
+  /* Inverse primary: the accent pulled toward the background so it reads on the inverse surface.
+   * Ters birincil: vurgu rengi zemine doğru çekilir ki ters yüzeyde okunsun. */
+  --m3-inverse-primary: color-mix(in srgb, var(--vurgu) 45%, var(--zemin));
+
+  /* Functional constants that must not follow the palette: video letterbox, QR quiet zone, overlays on the live preview.
+   * Palete uymaması gereken işlevsel sabitler: video zemini, QR sessiz bölgesi, canlı önizleme üstündeki katmanlar. */
+  --video-zemin: #000;
+  --qr-zemin: #fff;
+  --onizleme-kaplama: rgb(0 0 0 / 72%);
+  --onizleme-kaplama-hafif: rgb(0 0 0 / 42%);
+  --onizleme-yazi: #fff;
 
   /* Shape scale / Şekil ölçeği */
   --sekil-xs: 4px;
@@ -49,90 +83,22 @@
   --sekil-xl: 28px;
   --sekil-tam: 999px;
 
-  /* Elevation shadows (only 2 levels; cards & menus use --kat-2).
-   * Yükseklik gölgeleri (yalnızca 2 düzey; kartlar ve menüler --kat-2 kullanır). */
-  --kat-1: 0 1px 2px rgba(0, 0, 0, 0.36), 0 1px 3px 1px rgba(0, 0, 0, 0.22);
-  --kat-2: 0 2px 6px 2px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.48);
+  /* Elevation shadows (only 2 levels; cards & menus use --kat-2). Neutral black at low alpha reads on dark and light palettes.
+   * Yükseklik gölgeleri (yalnızca 2 düzey; kartlar ve menüler --kat-2 kullanır). Düşük opaklıkta nötr siyah, koyu ve
+   * açık paletlerde okunur. */
+  --kat-1: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 3px 1px rgb(0 0 0 / 16%);
+  --kat-2: 0 2px 6px 2px rgb(0 0 0 / 32%), 0 1px 2px rgb(0 0 0 / 40%);
 
   /* Motion: M3 standard easing / Hareket: M3 standart eğri */
   --egri-standart: cubic-bezier(0.2, 0, 0, 1);
   --sure-kisa: 100ms;
   --sure-orta: 250ms;
 
-  /* Typography / Yazı tipi */
-  --yazi: Roboto, system-ui, sans-serif;
-  --yazi-marka: "Space Grotesk", var(--yazi);
+  /* Typography / Yazı tipi. The font family is --yazi-tipi because --yazi is now the text COLOUR token (launcher name).
+   * Yazı tipi ailesi --yazi-tipi'dir çünkü --yazi artık metin RENK token'ıdır (launcher adı). */
+  --yazi-tipi: Roboto, system-ui, sans-serif;
+  --yazi-marka: "Space Grotesk", var(--yazi-tipi);
   --yazi-kod: "Roboto Mono", ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
-}
-
-/* Light theme when explicitly chosen / Açık tema açıkça seçildiğinde */
-:root[data-tema="acik"] {
-  color-scheme: light;
-  --m3-primary: #a8253d;
-  --m3-on-primary: #ffffff;
-  --m3-primary-container: #ffdadb;
-  --m3-on-primary-container: #40000f;
-  --m3-secondary-container: #ffdadb;
-  --m3-on-secondary-container: #2c1516;
-  --m3-tertiary: #775a2f;
-  --m3-tertiary-container: #ffdfba;
-  --m3-on-tertiary-container: #2a1800;
-  --m3-error: #ba1a1a;
-  --m3-on-error: #ffffff;
-  --m3-error-container: #ffdad6;
-  --m3-on-error-container: #410002;
-  --m3-success: #1f6c3f;
-  --m3-surface: #fff8f7;
-  --m3-on-surface: #22191a;
-  --m3-on-surface-variant: #524345;
-  --m3-surface-container-lowest: #ffffff;
-  --m3-surface-container-low: #fff0f0;
-  --m3-surface-container: #fceaea;
-  --m3-surface-container-high: #f6e4e4;
-  --m3-surface-container-highest: #f0dedf;
-  --m3-outline: #857374;
-  --m3-outline-variant: #d7c1c3;
-  --m3-inverse-surface: #382e2f;
-  --m3-inverse-on-surface: #feeded;
-  --m3-inverse-primary: #ffb2b9;
-
-  --kat-1: 0 1px 2px rgba(34, 25, 26, 0.16), 0 1px 3px 1px rgba(34, 25, 26, 0.08);
-  --kat-2: 0 2px 6px 2px rgba(34, 25, 26, 0.14), 0 1px 2px rgba(34, 25, 26, 0.22);
-}
-
-/* System theme follows OS preference / Sistem teması işletim sistemi tercihini izler */
-@media (prefers-color-scheme: light) {
-  :root[data-tema="sistem"] {
-    color-scheme: light;
-    --m3-primary: #a8253d;
-    --m3-on-primary: #ffffff;
-    --m3-primary-container: #ffdadb;
-    --m3-on-primary-container: #40000f;
-    --m3-secondary-container: #ffdadb;
-    --m3-on-secondary-container: #2c1516;
-    --m3-tertiary: #775a2f;
-    --m3-error: #ba1a1a;
-    --m3-on-error: #ffffff;
-    --m3-error-container: #ffdad6;
-    --m3-on-error-container: #410002;
-    --m3-success: #1f6c3f;
-    --m3-surface: #fff8f7;
-    --m3-on-surface: #22191a;
-    --m3-on-surface-variant: #524345;
-    --m3-surface-container-lowest: #ffffff;
-    --m3-surface-container-low: #fff0f0;
-    --m3-surface-container: #fceaea;
-    --m3-surface-container-high: #f6e4e4;
-    --m3-surface-container-highest: #f0dedf;
-    --m3-outline: #857374;
-    --m3-outline-variant: #d7c1c3;
-    --m3-inverse-surface: #382e2f;
-    --m3-inverse-on-surface: #feeded;
-    --m3-inverse-primary: #ffb2b9;
-
-    --kat-1: 0 1px 2px rgba(34, 25, 26, 0.16), 0 1px 3px 1px rgba(34, 25, 26, 0.08);
-    --kat-2: 0 2px 6px 2px rgba(34, 25, 26, 0.14), 0 1px 2px rgba(34, 25, 26, 0.22);
-  }
 }
 
 /* Respect reduced motion: zero out durations so transitions and spinners stop.
@@ -170,7 +136,7 @@ body,
 body {
   background: var(--m3-surface);
   color: var(--m3-on-surface);
-  font-family: var(--yazi);
+  font-family: var(--yazi-tipi);
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;

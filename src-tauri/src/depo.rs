@@ -17,6 +17,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{kilitle, Hata};
 
+/// Version of the settings file layout. 1 = files written before the version field existed (they have no `surum`);
+/// 2 = mirror `ekrani_kapat` was reset once (see `goc_et`).
+/// Ayar dosyası düzeninin sürümü. 1 = sürüm alanı gelmeden önce yazılan dosyalar (`surum` yok);
+/// 2 = yansıtma `ekrani_kapat` değeri bir kez sıfırlandı (bkz. `goc_et`).
+const GUNCEL_SURUM: u32 = 2;
+
 /// "Last seen" of an online phone is only written to disk this often (it changes every scan, every 2 s).
 /// Çevrimiçi bir telefonun "son görülme"si diske ancak bu sıklıkla yazılır (her taramada, 2 sn'de bir değişir).
 const SON_GORULME_YAZMA_ARALIGI_MS: u64 = 5 * 60 * 1000;
@@ -35,6 +41,18 @@ pub enum Tema {
 #[serde(rename_all = "camelCase", default)]
 pub struct Ayarlar {
     pub tema: Tema,
+    /// Colour palette id shared with the RUBY launcher: ruby | everforest | catppuccin | gruvbox | nord | rosepine |
+    /// tokyonight. Kept as text on purpose: the front end resolves unknown ids to RUBY, so a file from a newer version
+    /// never fails to load.
+    /// RUBY launcher ile ortak renk paleti kimliği: ruby | everforest | catppuccin | gruvbox | nord | rosepine |
+    /// tokyonight. Bilerek metin: ön yüz bilinmeyen kimliği RUBY'ye çözer, yani daha yeni sürümden kalan dosya
+    /// asla yüklenmez olmaz.
+    pub palet: String,
+    /// RUBY colour scheme while `palet` is "ruby": tela | yakut | gece | lavanta | kehribar.
+    /// `palet` "ruby" iken RUBY renk şeması: tela | yakut | gece | lavanta | kehribar.
+    pub ruby_sema: String,
+    /// Catppuccin dark flavour: frappe | macchiato | mocha. / Catppuccin koyu tadı: frappe | macchiato | mocha.
+    pub catppuccin_tadi: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adb_yolu: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,7 +66,16 @@ pub struct Ayarlar {
 
 impl Default for Ayarlar {
     fn default() -> Self {
-        Self { tema: Tema::Sistem, adb_yolu: None, scrcpy_yolu: None, otomatik_baglan: true, yeniden_baglan: true }
+        Self {
+            tema: Tema::Sistem,
+            palet: "ruby".to_string(),
+            ruby_sema: "tela".to_string(),
+            catppuccin_tadi: "mocha".to_string(),
+            adb_yolu: None,
+            scrcpy_yolu: None,
+            otomatik_baglan: true,
+            yeniden_baglan: true,
+        }
     }
 }
 
@@ -192,12 +219,51 @@ pub struct BilinenCihaz {
 }
 
 /// The whole file. / Dosyanın tamamı.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Icerik {
+    /// A file without this field was written by an old version, so a missing value means 1 (not the current one);
+    /// that is why this field has its own default function while a brand-new file starts at `GUNCEL_SURUM`.
+    /// Bu alanı olmayan dosya eski sürümden kalmadır, yani eksik değer 1 demektir (güncel sürüm değil); bu yüzden alanın
+    /// kendi varsayılan işlevi var, oysa sıfırdan oluşan dosya `GUNCEL_SURUM` ile başlar.
+    #[serde(default = "eski_surum")]
+    surum: u32,
     ayarlar: Ayarlar,
     profiller: HashMap<String, Profil>,
     bilinenler: Vec<BilinenCihaz>,
+}
+
+fn eski_surum() -> u32 {
+    1
+}
+
+impl Default for Icerik {
+    fn default() -> Self {
+        Self { surum: GUNCEL_SURUM, ayarlar: Ayarlar::default(), profiller: HashMap::new(), bilinenler: Vec::new() }
+    }
+}
+
+/// Upgrades an older settings file in place; returns true when something changed (so the caller saves it once).
+/// 1 -> 2: every phone's MIRROR `ekrani_kapat` becomes false. Why: old versions defaulted it to true; with the phone
+/// screen dark the user pressed the phone's power button, Android 16 put the device to sleep and scrcpy's virtual
+/// display turned OFF, which froze the picture. The camera profile's own `ekrani_kapat` is left alone (a webcam phone
+/// should keep its screen off). It runs once because the version is bumped afterwards.
+/// Eski bir ayar dosyasını yerinde yükseltir; bir şey değiştiyse true döner (çağıran bir kez kaydetsin).
+/// 1 -> 2: her telefonun YANSITMA `ekrani_kapat` değeri false olur. Neden: eski sürümler bunu true varsayıyordu; telefon
+/// ekranı kararınca kullanıcı telefonun güç tuşuna bastı, Android 16 cihazı uyuttu ve scrcpy'nin sanal ekranı KAPANDI,
+/// görüntü böyle dondu. Kamera profilinin kendi `ekrani_kapat` değerine dokunulmaz (kamera telefonunun ekranı kapalı
+/// kalmalı). Sürüm sonra yükseltildiği için yalnızca bir kez çalışır.
+fn goc_et(icerik: &mut Icerik) -> bool {
+    if icerik.surum >= GUNCEL_SURUM {
+        return false;
+    }
+    if icerik.surum < 2 {
+        for profil in icerik.profiller.values_mut() {
+            profil.ekrani_kapat = false;
+        }
+    }
+    icerik.surum = GUNCEL_SURUM;
+    true
 }
 
 pub struct Depo {
@@ -210,7 +276,7 @@ pub struct Depo {
 impl Depo {
     pub fn yukle() -> Self {
         let yol = dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("rubycast").join("ayarlar.json");
-        let icerik = match std::fs::read_to_string(&yol) {
+        let mut icerik = match std::fs::read_to_string(&yol) {
             Ok(metin) => serde_json::from_str(&metin).unwrap_or_else(|e| {
                 // Keep a broken file aside instead of overwriting it with defaults at the next save: the user's
                 // profiles can still be fixed by hand.
@@ -222,7 +288,14 @@ impl Depo {
             }),
             Err(_) => Icerik::default(),
         };
-        Self { yol, icerik: Mutex::new(icerik), son_yazma: Mutex::new(0) }
+        let goc_oldu = goc_et(&mut icerik);
+        let depo = Self { yol, icerik: Mutex::new(icerik), son_yazma: Mutex::new(0) };
+        // Persist right away so the migration never runs twice, even if the app is killed before the first save.
+        // Hemen kaydet ki uygulama ilk kayıttan önce kapatılsa bile göç iki kez çalışmasın.
+        if goc_oldu {
+            depo.kaydet();
+        }
+        depo
     }
 
     fn yaz(&self, icerik: &Icerik) -> Result<(), Hata> {
@@ -393,5 +466,53 @@ mod testler {
         assert_eq!(yuksek.otomatik_bit_hizi_mbps(), 16);
         let sinirsiz = Profil { maks_boyut: 0, ..Profil::default() };
         assert_eq!(sinirsiz.otomatik_bit_hizi_mbps(), 16);
+    }
+
+    #[test]
+    fn eski_dosya_yansitma_ekran_kapatmayi_bir_kez_sifirlar() {
+        // A pre-version file (no `surum`) with a profile that has both the mirror and the camera screen-off set to true.
+        // Sürümsüz eski dosya: yansıtma ve kamera ekran kapatma ikisi de true olan bir profil.
+        let eski = r#"{
+            "ayarlar": { "tema": "koyu" },
+            "profiller": {
+                "telefon-1": { "ekraniKapat": true, "kamera": { "ekraniKapat": true } }
+            }
+        }"#;
+        let mut icerik: Icerik = serde_json::from_str(eski).expect("eski dosya okunamadı");
+        assert_eq!(icerik.surum, 1);
+        assert!(icerik.profiller["telefon-1"].ekrani_kapat);
+
+        assert!(goc_et(&mut icerik));
+        assert_eq!(icerik.surum, 2);
+        assert!(!icerik.profiller["telefon-1"].ekrani_kapat);
+        // The camera profile keeps its own value. / Kamera profili kendi değerini korur.
+        assert!(icerik.profiller["telefon-1"].kamera.ekrani_kapat);
+
+        // The user turns the option back on after the migration: it must survive the next start.
+        // Kullanıcı göçten sonra seçeneği tekrar açar: sonraki açılışta korunmalı.
+        icerik.profiller.get_mut("telefon-1").unwrap().ekrani_kapat = true;
+        assert!(!goc_et(&mut icerik));
+        assert!(icerik.profiller["telefon-1"].ekrani_kapat);
+        assert_eq!(icerik.surum, 2);
+    }
+
+    #[test]
+    fn yeni_dosya_ve_palet_varsayilanlari() {
+        // A brand-new file starts at the current version (nothing to migrate) and old files get the default palette.
+        // Sıfırdan dosya güncel sürümle başlar (göçülecek bir şey yok); eski dosyalar varsayılan paleti alır.
+        let mut yeni = Icerik::default();
+        assert_eq!(yeni.surum, GUNCEL_SURUM);
+        assert!(!goc_et(&mut yeni));
+
+        let eski: Icerik = serde_json::from_str(r#"{ "ayarlar": { "tema": "acik" } }"#).expect("okunamadı");
+        assert_eq!(eski.ayarlar.palet, "ruby");
+        assert_eq!(eski.ayarlar.ruby_sema, "tela");
+        assert_eq!(eski.ayarlar.catppuccin_tadi, "mocha");
+
+        let secili: Ayarlar =
+            serde_json::from_str(r#"{ "palet": "nord", "rubySema": "gece", "catppuccinTadi": "frappe" }"#).expect("okunamadı");
+        assert_eq!(secili.palet, "nord");
+        assert_eq!(secili.ruby_sema, "gece");
+        assert_eq!(secili.catppuccin_tadi, "frappe");
     }
 }

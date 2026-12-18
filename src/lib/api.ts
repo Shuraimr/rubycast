@@ -9,6 +9,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { KisayolTusu } from "./kisayollar";
+import type { CatppuccinTadi, PaletKimligi, RubySema, Tema } from "./paletler";
 import { tr } from "./metin/tr";
 
 export type Baglanti = "wifi" | "usb";
@@ -45,10 +46,16 @@ export interface CihazBilgisi {
   yukseklik: number | null;
 }
 
-export type Tema = "sistem" | "koyu" | "acik";
+export type { CatppuccinTadi, PaletKimligi, RubySema, Tema };
 
 export interface Ayarlar {
   tema: Tema;
+  /** Colour palette shared with the RUBY launcher. / RUBY launcher ile ortak renk paleti. */
+  palet: PaletKimligi;
+  /** Colour scheme used while `palet` is "ruby". / `palet` "ruby" iken kullanılan renk şeması. */
+  rubySema: RubySema;
+  /** Dark flavour used while `palet` is "catppuccin". / `palet` "catppuccin" iken kullanılan koyu tat. */
+  catppuccinTadi: CatppuccinTadi;
   adbYolu?: string;
   scrcpyYolu?: string;
   otomatikBaglan: boolean;

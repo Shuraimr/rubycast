@@ -192,6 +192,9 @@
           acik={profil.ekraniKapat}
           onchange={(v) => profilGuncelle("ekraniKapat", v)}
         />
+        <!-- Why a hint: pressing the phone's power button while its screen is "off" puts it to sleep and freezes the picture. -->
+        <!-- Neden ipucu: ekranı "kapalı" telefonun güç tuşuna basmak onu uyutur ve görüntüyü dondurur. -->
+        <p class="ipucu m3-body-s">{tr.panel.ekraniKapatIpucu}</p>
         <Anahtar
           etiket={tr.panel.uyanikTut}
           acik={profil.uyanikTut}

@@ -42,3 +42,7 @@ nix develop -c npm run build
 ## Lisans
 
 AGPL-3.0-or-later.
+
+## Teşekkürler
+
+Renk paletleri (RUBY launcher ile ortak) Everforest, Catppuccin, Gruvbox, Nord, Rosé Pine ve Tokyo Night'ın resmî renklerini izler; hepsi MIT lisanslıdır.

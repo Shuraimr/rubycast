@@ -23,6 +23,9 @@ Tasarım: `docs/TASARIM-v1.md`.
 - [ ] Yansıtmada dokunma ve kaydırma
 - [ ] Yansıtmada klavye (UHID + Türkçe Q kartı)
 - [ ] Geri / Ana / Son, ses ±, güç
+- [ ] Pencere telefona sarılıyor (üst çubuk yok, şerit görüntünün 4 px yanında), döndürünce yeniden boyutlanıyor, çıkınca eski boyut geri geliyor (tiling pencere yöneticisinde de dene)
+- [ ] Eski profil göçü: `ayarlar.json`'daki eski `ekraniKapat: true` bir kez `false` oluyor, telefon uyumuyor
+- [ ] Ayarlar › Görünüm: 7 palet, RUBY şeması, Catppuccin tadı, Sistem/Koyu/Açık; ortak renk değerleri launcher ile aynı görünüyor
 - [ ] Tam ekran (F11, Esc) ve şeridin solması
 - [ ] Ekran görüntüsü (Ctrl+S)
 - [ ] Yansıtmada ses aktarımı

@@ -355,7 +355,7 @@
     height: 168px;
     padding: 10px;
     border-radius: var(--sekil-m);
-    background: #ffffff;
+    background: var(--qr-zemin);
     flex-shrink: 0;
   }
 

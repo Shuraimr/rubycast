@@ -5,13 +5,15 @@
 </script>
 
 <script lang="ts">
-  // In-app screen mirroring view: renders the phone's H.264 stream on a WebCodecs <canvas>, forwards
-  // mouse/touch/scroll/UHID keyboard input over the scrcpy control socket, and provides the floating
-  // Material 3 vertical toolbar (9 buttons), fullscreen mode (H), portrait (G1) and landscape layouts.
+  // In-app screen mirroring view (Figma G2): renders the phone's H.264 stream on a WebCodecs <canvas>, forwards
+  // mouse/touch/scroll/UHID keyboard input over the scrcpy control socket, and provides the vertical toolbar that
+  // also carries "back to devices" and "Stop" (there is no top app bar). The window itself wraps around the phone:
+  // once the picture size is known it is resized to the picture's aspect ratio (see `pencere.ts`) and restored on exit.
   //
-  // Uygulama içi ekran yansıtma görünümü: telefonun H.264 akışını WebCodecs <canvas> üzerinde çizer,
-  // fare/dokunma/kaydırma/UHID klavye girdilerini scrcpy kontrol soketinden iletir; yüzen Material 3
-  // dikey araç şeridi (9 düğme), tam ekran (H), dikey (G1) ve yatay yerleşimlerini sunar.
+  // Uygulama içi ekran yansıtma görünümü (Figma G2): telefonun H.264 akışını WebCodecs <canvas> üzerinde çizer,
+  // fare/dokunma/kaydırma/UHID klavye girdilerini scrcpy kontrol soketinden iletir; "cihazlara dön" ve "Durdur"u da
+  // taşıyan dikey araç şeridini sunar (üst uygulama çubuğu yok). Pencerenin kendisi telefona sarılır: görüntü boyutu
+  // bilinince pencere görüntünün en-boy oranına göre boyutlanır (bkz. `pencere.ts`) ve çıkışta geri yüklenir.
   import { onDestroy, onMount } from "svelte";
   import {
     akisBaslat,
@@ -35,6 +37,14 @@
   import { degistiriciKodlari, kisayolEylemiBul, tekrarlanabilirMi, type KisayolEylemi } from "../kisayollar";
   import { tr } from "../metin/tr";
   import { VideoCozucu } from "../videoCozucu";
+  import {
+    KENAR,
+    SERIT_GENISLIGI,
+    YAN_PAYI,
+    pencereyiGeriYukle,
+    pencereyiTelefonaSar,
+    type PencereHatirasi,
+  } from "../pencere";
   import Ikon from "../ikonlar/Ikon.svelte";
   import Dugme from "../bilesenler/Dugme.svelte";
   import IkonDugmesi from "../bilesenler/IkonDugmesi.svelte";
@@ -87,8 +97,8 @@
   let klavyeKartiAcik = $state(false);
   let klavyeAciliyor = $state(false);
 
-  // Top bar subtitle: "USB · 2400×1080 · 60 fps" (omits unknown metrics).
-  // Üst çubuk alt satırı: "USB · 2400×1080 · 60 fps" (henüz bilinmeyen ölçüleri yazmaz).
+  // Link info for the "back to devices" tooltip: "USB · 2400×1080 · 60 fps" (omits unknown metrics).
+  // "Cihazlara dön" ipucundaki bağlantı bilgisi: "USB · 2400×1080 · 60 fps" (henüz bilinmeyen ölçüleri yazmaz).
   const ustBilgi = $derived.by(() => {
     const parcalar: string[] = [cihaz.baglanti === "usb" ? tr.baglanti.usb : tr.baglanti.wifi];
     if (ekranG > 0 && ekranY > 0) {
@@ -100,8 +110,12 @@
     return parcalar.join(" · ");
   });
 
-  // Exact canvas & floating toolbar layout matching G1-yansitma, landscape and fullscreen.
-  // G1-yansitma, yatay ve tam ekran tasarımlarıyla birebir eşleşen canvas ve araç şeridi yerleşimi.
+  // Canvas & toolbar layout (G2): picture 4px from the window edges, toolbar 4px to the picture's right, full height.
+  // When the window already hugs the phone the picture fills it exactly; if the user drags the window to another shape
+  // the picture keeps its aspect ratio and the picture+toolbar group is centered.
+  // Tuval ve araç şeridi yerleşimi (G2): görüntü pencere kenarlarına 4px, şerit görüntünün sağında 4px, tam yükseklik.
+  // Pencere zaten telefona sarılıysa görüntü onu tam doldurur; kullanıcı pencereyi başka bir biçime sürüklerse görüntü
+  // en-boy oranını korur ve görüntü+şerit grubu ortalanır.
   const yerlesim = $derived.by(() => {
     const vw = ekranG > 0 ? ekranG : 1080;
     const vh = ekranY > 0 ? ekranY : 2400;
@@ -119,32 +133,20 @@
       };
     }
 
-    // Tight layout: video 4px from the top bar / window bottom, toolbar glued 8px to the video's right edge.
-    // Sıkı yerleşim: video üst çubuğa / pencere altına 4px, araç şeridi videonun sağ kenarına 8px yapışık.
-    const kenar = 4;
-    const aralik = 8;
-    const seritG = 44; // 36px button + 4px padding each side / 36px düğme + iki yanda 4px dolgu
-    const maksG = Math.max(120, sahneG - kenar * 2 - aralik - seritG);
-    const maksY = Math.max(120, sahneY - kenar * 2);
+    const maksG = Math.max(120, sahneG - YAN_PAYI);
+    const maksY = Math.max(120, sahneY - KENAR * 2);
     const olcek = Math.min(maksG / vw, maksY / vh);
     const canvasG = Math.max(1, Math.floor(vw * olcek));
     const canvasY = Math.max(1, Math.floor(vh * olcek));
-    const canvasUst = Math.round((sahneY - canvasY) / 2);
-
-    // Center the canvas in portrait (G1); shift left only when landscape needs room for the toolbar.
-    // Dikeyde görüntüyü ortala (G1); yalnızca yatayda şeride yer açmak gerektiğinde sola kaydır.
-    const ortaSol = Math.round((sahneG - canvasG) / 2);
-    const canvasSol =
-      ortaSol + canvasG + aralik + seritG <= sahneG - kenar
-        ? ortaSol
-        : Math.max(kenar, Math.round((sahneG - (canvasG + aralik + seritG)) / 2));
+    const grupG = canvasG + KENAR + SERIT_GENISLIGI;
+    const canvasSol = Math.max(KENAR, Math.round((sahneG - grupG) / 2));
 
     return {
       canvasG,
       canvasY,
       canvasSol,
-      canvasUst,
-      seritSol: canvasSol + canvasG + aralik,
+      canvasUst: Math.round((sahneY - canvasY) / 2),
+      seritSol: canvasSol + canvasG + KENAR,
     };
   });
 
@@ -202,6 +204,34 @@
     akisiKur(cihaz.kimlik);
   }
 
+  // Wrap the window around the phone. Runs when the picture size first arrives and again when its aspect ratio really
+  // changes (rotation); never in fullscreen (the size must not change there). Calls are chained so a rotation during a
+  // resize cannot overlap it, and the same chain restores the old size on exit after any pending resize has finished.
+  // Pencereyi telefona sar. Görüntü boyutu ilk geldiğinde ve en-boy oranı gerçekten değiştiğinde (döndürme) çalışır;
+  // tam ekranda asla (orada boyut değişmemeli). Çağrılar zincirlenir, böylece boyutlanırken gelen döndürme üst üste
+  // binmez ve çıkışta eski boyut, bekleyen boyutlama bittikten sonra aynı zincirle geri yüklenir.
+  let pencereHatirasi: PencereHatirasi | null = null;
+  let sonSarilanEnBoy = 0;
+  let pencereZinciri: Promise<void> = Promise.resolve();
+
+  $effect(() => {
+    const g = ekranG;
+    const y = ekranY;
+    if (g <= 0 || y <= 0 || tamEkran) return;
+    const enBoy = g / y;
+    if (sonSarilanEnBoy > 0 && Math.abs(enBoy - sonSarilanEnBoy) < sonSarilanEnBoy * 0.01) return;
+    sonSarilanEnBoy = enBoy;
+    pencereZinciri = pencereZinciri
+      .then(() => pencereyiTelefonaSar(g, y, pencereHatirasi))
+      .then((hatira) => {
+        pencereHatirasi = hatira;
+      })
+      .catch(() => {
+        // Some window managers refuse programmatic resizes (tiling); the layout still works at any size.
+        // Bazı pencere yöneticileri (döşemeli) kodla boyutlandırmayı reddeder; yerleşim her boyutta yine çalışır.
+      });
+  });
+
   // Start or re-attach stream whenever the viewed device changes.
   // Görüntülenen cihaz değiştikçe akışı başlat veya yeniden bağla.
   $effect(() => {
@@ -249,9 +279,15 @@
     if (hareketRaf !== null) cancelAnimationFrame(hareketRaf);
     if (ipucuZamanlayici !== null) window.clearTimeout(ipucuZamanlayici);
     if (solmaZamanlayici !== null) window.clearTimeout(solmaZamanlayici);
-    if (tamEkran) {
-      void tamEkranAyarla(false);
-    }
+    // Leave fullscreen first, then put the old window size back (both after any resize still in flight).
+    // Önce tam ekrandan çık, sonra eski pencere boyutunu geri koy (ikisi de süren boyutlamadan sonra).
+    const tamEkrandaydi = tamEkran;
+    pencereZinciri = pencereZinciri
+      .then(async () => {
+        if (tamEkrandaydi) await tamEkranAyarla(false);
+        if (pencereHatirasi) await pencereyiGeriYukle(pencereHatirasi);
+      })
+      .catch(() => {});
   });
 
   // --- Fullscreen mode & toolbar auto-fade (H-tam-ekran) / Tam ekran ve şerit solması ---
@@ -611,29 +647,6 @@
 />
 
 <div class="yansitma-kok" class:tam-ekran={tamEkran}>
-  {#if !tamEkran}
-    <header class="ust-cubuk">
-      <div class="ust-sol">
-        <IkonDugmesi
-          ikon="solOk"
-          etiket={tr.yansitma.listeyeDon}
-          ipucuKonum="alt"
-          onclick={ongeriDon}
-        />
-        <div class="baslik-meta">
-          <h1 class="cihaz-ad m3-title-m">{cihaz.ad}</h1>
-          <div class="cihaz-alt m3-body-s">{ustBilgi}</div>
-        </div>
-      </div>
-
-      <div class="ust-sag">
-        <Dugme tur="ton" ikon="kapat" onclick={ondurdur}>
-          {tr.eylem.durdur}
-        </Dugme>
-      </div>
-    </header>
-  {/if}
-
   <div
     bind:this={sahneEl}
     class="sahne"
@@ -731,7 +744,8 @@
       ></div>
     {/if}
 
-    <!-- Floating vertical M3 toolbar (9 buttons) / Yüzen dikey M3 araç şeridi (9 düğme) -->
+    <!-- Vertical M3 toolbar, full window height (G2): back to devices, system keys, volume/power, tools, fullscreen, Stop -->
+    <!-- Dikey M3 araç şeridi, tam pencere yüksekliği (G2): cihazlara dön, sistem tuşları, ses/güç, araçlar, tam ekran, Durdur -->
     <nav
       class="arac-seridi"
       class:tam-ekran={tamEkran}
@@ -747,21 +761,33 @@
         solmayiPlanla();
       }}
     >
-      <!-- Group 1: Navigation / Grup 1: Gezinme -->
+      <!-- Back to devices; its tooltip carries the device name and link info (no top bar any more) -->
+      <!-- Cihazlara dön; ipucu cihaz adını ve bağlantı bilgisini taşır (artık üst çubuk yok) -->
+      <IkonDugmesi
+        kucuk
+        ikon="solOk"
+        etiket={tr.yansitma.listeyeDonBilgili(cihaz.ad, ustBilgi)}
+        ipucuKonum="sag"
+        onclick={ongeriDon}
+      />
+
+      <div class="ayrac" role="separator"></div>
+
+      <!-- Navigation / Gezinme -->
       <IkonDugmesi kucuk ikon="geri" etiket={tr.yansitma.araclar.geri} ipucuKonum="sag" onclick={geriBas} />
       <IkonDugmesi kucuk ikon="ana" etiket={tr.yansitma.araclar.ana} ipucuKonum="sag" onclick={() => tusBas(3)} />
       <IkonDugmesi kucuk ikon="son" etiket={tr.yansitma.araclar.son} ipucuKonum="sag" onclick={() => tusBas(187)} />
 
       <div class="ayrac" role="separator"></div>
 
-      <!-- Group 2: Hardware keys / Grup 2: Donanım tuşları -->
+      <!-- Hardware keys / Donanım tuşları -->
       <IkonDugmesi kucuk ikon="sesArti" etiket={tr.yansitma.araclar.sesArti} ipucuKonum="sag" onclick={() => tusBas(24)} />
       <IkonDugmesi kucuk ikon="sesEksi" etiket={tr.yansitma.araclar.sesEksi} ipucuKonum="sag" onclick={() => tusBas(25)} />
       <IkonDugmesi kucuk ikon="guc" etiket={tr.yansitma.araclar.guc} ipucuKonum="sag" onclick={() => tusBas(26)} />
 
       <div class="ayrac" role="separator"></div>
 
-      <!-- Group 3: Keyboard & Screenshot / Grup 3: Klavye ve Ekran görüntüsü -->
+      <!-- Keyboard, screenshot, shortcut switch (on = tonal style) / Klavye, ekran görüntüsü, kısayol anahtarı (açık = ton stili) -->
       <IkonDugmesi
         kucuk
         bind:el={klavyeDugme}
@@ -779,23 +805,19 @@
         ipucuKonum="sag"
         onclick={ekranGoruntusuAlIslem}
       />
-
-      <div class="ayrac" role="separator"></div>
-
-      <!-- Group 4: Shortcut switch (on = selected tonal style) / Grup 4: Kısayol anahtarı (açık = seçili ton stili) -->
       <IkonDugmesi
         kucuk
         ikon="kisayol"
-        tur="ton"
+        tur={profil.klavyeKisayollari ? "ton" : "standart"}
         etiket={kisayolIpucu}
         ipucuKonum="sag"
         etkin={profil.klavyeKisayollari}
         onclick={kisayollariDegistir}
       />
 
-      <div class="ayrac" role="separator"></div>
+      <!-- Flexible gap pushes the last two buttons to the bottom / Esnek boşluk son iki düğmeyi alta iter -->
+      <div class="esnek"></div>
 
-      <!-- Group 5: Fullscreen / Grup 5: Tam ekran -->
       <IkonDugmesi
         kucuk
         ikon="tamEkran"
@@ -805,6 +827,7 @@
         etkin={tamEkran}
         onclick={() => tamEkranDegistir()}
       />
+      <IkonDugmesi kucuk ikon="durdur" tur="kritik" etiket={tr.eylem.durdur} ipucuKonum="sag" onclick={ondurdur} />
     </nav>
   </div>
 </div>
@@ -861,54 +884,7 @@
   }
 
   .yansitma-kok.tam-ekran {
-    background: #000000;
-  }
-
-  .ust-cubuk {
-    height: 48px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 8px;
-    background: var(--m3-surface);
-  }
-
-  .ust-sol {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .baslik-meta {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .cihaz-ad {
-    margin: 0;
-    color: var(--m3-on-surface);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .cihaz-alt {
-    color: var(--m3-on-surface-variant);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ust-sag {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-shrink: 0;
+    background: var(--video-zemin);
   }
 
   .sahne {
@@ -916,19 +892,19 @@
     min-height: 0;
     position: relative;
     overflow: hidden;
-    /* Same surface as the top bar: no card or frame around the video. / Üst çubukla aynı yüzey: videonun çevresinde kart/çerçeve yok. */
+    /* Plain window surface: no card or frame around the video. / Düz pencere yüzeyi: videonun çevresinde kart/çerçeve yok. */
     background: var(--m3-surface);
   }
 
   .sahne.tam-ekran {
-    background: #000000;
+    background: var(--video-zemin);
   }
 
   .tuval {
     position: absolute;
     display: block;
     border-radius: var(--sekil-m);
-    background: #000000;
+    background: var(--video-zemin);
     touch-action: none;
     outline: none;
     cursor: default;
@@ -1055,18 +1031,18 @@
 
   .arac-seridi {
     position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
+    top: 4px;
+    bottom: 4px;
+    width: 44px;
     z-index: 28;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
     padding: 4px;
-    border-radius: 22px;
+    border-radius: 10px;
     background: var(--m3-surface-container-high);
     box-shadow: var(--kat-2);
-    max-height: calc(100% - 16px);
     overflow-y: auto;
     scrollbar-width: none;
     transition: opacity var(--sure-orta) var(--egri-standart);
@@ -1076,9 +1052,15 @@
     display: none;
   }
 
+  /* Fullscreen: the toolbar floats at the right edge, vertically centered, as tall as its buttons.
+   * Tam ekran: şerit sağ kenarda yüzer, dikeyde ortalanır, düğmeleri kadar yüksektir. */
   .arac-seridi.tam-ekran {
     position: fixed;
     right: 12px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    max-height: calc(100% - 16px);
   }
 
   .arac-seridi.soluk {
@@ -1086,12 +1068,26 @@
     pointer-events: none;
   }
 
+  /* 5px separator slot holding a 24x1 line. / İçinde 24x1 çizgi olan 5px'lik ayırıcı alanı. */
   .ayrac {
+    width: 100%;
+    height: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .ayrac::before {
+    content: "";
     width: 24px;
     height: 1px;
-    margin: 4px 0;
     background: var(--m3-outline-variant);
-    flex-shrink: 0;
+  }
+
+  .esnek {
+    flex: 1 1 0;
+    min-height: 0;
   }
 
   .kart-ic {

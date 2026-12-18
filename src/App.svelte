@@ -35,6 +35,7 @@
     type QrDurumu,
   } from "./lib/api";
   import { tr } from "./lib/metin/tr";
+  import { paletiUygula } from "./lib/paletler";
   import UstCubuk from "./lib/ekranlar/UstCubuk.svelte";
   import AracUyari from "./lib/ekranlar/AracUyari.svelte";
   import CihazListesi from "./lib/ekranlar/CihazListesi.svelte";
@@ -48,6 +49,9 @@
 
   const VARSAYILAN_AYARLAR: Ayarlar = {
     tema: "sistem",
+    palet: "ruby",
+    rubySema: "tela",
+    catppuccinTadi: "mocha",
     otomatikBaglan: true,
     yenidenBaglan: true,
   };
@@ -174,9 +178,32 @@
     }
   }
 
-  // Keep `<html data-tema="...">` in sync with settings. / `<html data-tema="...">` niteliğini ayarlarla eşitle.
+  // The OS dark/light preference, needed when the theme is "Sistem". / "Sistem" temasında gereken işletim sistemi koyu/açık tercihi.
+  let sistemKoyu = $state(window.matchMedia("(prefers-color-scheme: dark)").matches);
+
   $effect(() => {
-    document.documentElement.dataset.tema = ayarlar.tema;
+    const sorgu = window.matchMedia("(prefers-color-scheme: dark)");
+    const degisti = (olay: MediaQueryListEvent) => {
+      sistemKoyu = olay.matches;
+    };
+    sorgu.addEventListener("change", degisti);
+    return () => sorgu.removeEventListener("change", degisti);
+  });
+
+  // Write the chosen palette's tokens plus `data-palet` / `data-tema` onto <html> whenever a setting or the OS
+  // preference changes. / Ayar ya da işletim sistemi tercihi değiştikçe seçili paletin token'larını ve `data-palet` /
+  // `data-tema` niteliklerini <html> üstüne yaz.
+  $effect(() => {
+    paletiUygula(
+      document.documentElement,
+      {
+        tema: ayarlar.tema,
+        palet: ayarlar.palet,
+        rubySema: ayarlar.rubySema,
+        catppuccinTadi: ayarlar.catppuccinTadi,
+      },
+      sistemKoyu,
+    );
   });
 
   // Load the selected device's saved profile and any active webcam status whenever selection changes.
@@ -651,6 +678,7 @@
       tetik={ayarlarDugme}
       {ayarlar}
       {araclar}
+      {sistemKoyu}
       kapat={() => (ayarlarAcik = false)}
       onkaydet={ayarKaydet}
     />
