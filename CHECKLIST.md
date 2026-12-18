@@ -1,0 +1,44 @@
+# rubycast · yapılacaklar
+
+Kural: ertelenen iş buraya eklenir; **kodlanınca değil, telefonla doğrulanınca** tiklenir; sürümde tikli satırlar silinir.
+Tasarım: `docs/TASARIM-v1.md`.
+
+## v1 (şimdi)
+
+- [ ] Tasarım onayı (Figma sayfa 06)
+- [ ] GitHub Actions derlemesi yeşil (`.github/workflows/derle.yml`)
+- [ ] Sadeleştirme: kaldırılanlar koddan çıktı (görev 06, bölüm 1)
+- [ ] Mod seçimi + A1 yeni ayrıntı bölmesi
+- [ ] Kamera modu: K1 başlat/durdur, scrcpy `--v4l2-sink`
+- [ ] Kamera: "rubycast mikrofon" (null-sink + remap-source)
+- [ ] Kamera: önizleme (loopback okuyucu)
+- [ ] Kamera: fener, yakınlaştırma, kamerayı çevir
+- [ ] Kamera: K3 sürücü kartı ve "Yeniden denetle"
+- [ ] Kamera: K4 bağlantı koptu, sanal kamera açık kalır
+- [ ] Yeni logo üst çubukta (`Marka/rubycast işaret`)
+
+### Telefonla doğrulanacak (çekirdek, hiç denenmedi)
+
+- [ ] Yansıtmada dokunma ve kaydırma
+- [ ] Yansıtmada klavye (UHID + Türkçe Q kartı)
+- [ ] Geri / Ana / Son, ses ±, güç
+- [ ] Tam ekran (F11, Esc) ve şeridin solması
+- [ ] Ekran görüntüsü (Ctrl+S)
+- [ ] Yansıtmada ses aktarımı
+- [ ] Kablosuz eşleştirme: QR, 6 haneli kod, IP
+- [ ] Kamera: Zoom/Discord/OBS'te "rubycast" görünüyor, 30 dk ısınma denemesi
+
+## Sonra eklenecek (v1'den çıkarıldı, kod geçmişte: `35bc880`)
+
+- [ ] Kayıt (ayrı scrcpy süreci `--record`)
+- [ ] Dosya gönder + pencereye sürükle-bırak (adb push → /sdcard/Download)
+- [ ] Panoyu telefona yapıştır (SET_CLIPBOARD)
+- [ ] Döndür (ROTATE_DEVICE)
+- [ ] ⋮ menüsü: telefon ekranını aç/kapat anlık, dokunuşları göster
+- [ ] Bit hızı ve kodek seçimi (H.265 WebKitGTK'da yok; AV1 denenebilir)
+- [ ] Pencere hep üstte
+- [ ] Kamera koptuğunda uyuyan rakunlu "bağlantı bekleniyor" karesi (v1.1)
+- [ ] Sistem tepsisi simgesi: kamera açıkken pencere kapatılınca arka planda sürsün
+- [ ] Kamera ve yansıtma aynı anda (scrcpy iki oturumu destekliyor)
+- [ ] v4l2loopback yerine/yanında PipeWire kamera düğümü (çekirdek modülü gerektirmez)
+- [ ] Paketleme: Flatpak (scrcpy ve GStreamer bağımlılıkları)

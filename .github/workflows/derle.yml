@@ -1,0 +1,79 @@
+# Build rubycast on GitHub instead of the developer's machine.
+# Why: the laptop has 7.7 GB RAM; a release Tauri build (Rust + WebKitGTK) slows everything else down for minutes.
+# GitHub's runner does the heavy work and hands back ready packages (deb, rpm, AppImage) as downloadable artifacts.
+#
+# rubycast'ı geliştiricinin makinesi yerine GitHub'da derler.
+# Neden: dizüstünde 7,7 GB RAM var; Tauri'nin release derlemesi (Rust + WebKitGTK) dakikalarca her şeyi yavaşlatır.
+# Ağır işi GitHub'ın makinesi yapar, hazır paketleri (deb, rpm, AppImage) indirilebilir "artifact" olarak geri verir.
+name: Derle
+
+on:
+  push:
+    branches: [main]
+    # Docs-only commits don't need a build. / Yalnızca belge değişen commit'ler derleme istemez.
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  # "Run workflow" button on the Actions tab. / Actions sekmesindeki "Run workflow" düğmesi.
+  workflow_dispatch:
+
+# A newer push cancels the older, still-running build of the same branch (saves runner minutes).
+# Aynı dala yeni bir push gelirse eski, hâlâ süren derleme iptal edilir (runner dakikası harcanmaz).
+concurrency:
+  group: derle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # WebKitGTK and friends that Tauri links against; patchelf/file are needed by the AppImage bundler.
+      # Tauri'nin bağlandığı WebKitGTK vb.; patchelf/file AppImage paketleyicisi için gerekir.
+      - name: Sistem kütüphaneleri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev \
+            libssl-dev libdbus-1-dev patchelf file rpm
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      # Caches compiled crates between runs: the second build takes a few minutes instead of ~15.
+      # Derlenmiş Rust paketlerini çalıştırmalar arasında saklar: ikinci derleme ~15 yerine birkaç dakika sürer.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: npm paketleri
+        run: npm ci
+
+      # Fast checks first: if types or tests are broken there's no point in packaging.
+      # Önce hızlı denetimler: tipler ya da testler bozuksa paketlemenin anlamı yok.
+      - name: Svelte/TS tip denetimi
+        run: npm run check
+      - name: Rust denetimi (clippy + testler)
+        working-directory: src-tauri
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      # The Tauri CLI comes from npx so package.json doesn't need it (locally the Nix shell provides `cargo tauri`).
+      # Tauri CLI npx'ten gelir, package.json'a eklemek gerekmez (yerelde `cargo tauri`'yi Nix kabuğu sağlar).
+      - name: Paketle (deb, rpm, AppImage)
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rubycast-linux-${{ github.sha }}
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
+          retention-days: 14
