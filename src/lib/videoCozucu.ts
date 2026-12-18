@@ -79,6 +79,133 @@ export function spsKodekMetni(veri: Uint8Array): string {
   return "avc1.640033";
 }
 
+/**
+ * Splits an Annex B buffer into NAL units (3- and 4-byte start codes). Returned units are views, not copies,
+ * and exclude the start code and any trailing zero bytes that belong to the next 4-byte start code.
+ *
+ * Bir Annex B tamponunu NAL birimlerine böler (3 ve 4 baytlık başlangıç kodları). Dönen birimler kopya değil
+ * görünümdür; başlangıç kodunu ve sonraki 4 baytlık başlangıç kodunun baştaki sıfırlarını içermez.
+ */
+export function annexBNalAyir(veri: Uint8Array): Uint8Array[] {
+  const nallar: Uint8Array[] = [];
+  const n = veri.length;
+  let bas = -1;
+  let i = 0;
+  while (i + 2 < n) {
+    if (veri[i] === 0 && veri[i + 1] === 0 && veri[i + 2] === 1) {
+      if (bas !== -1) nallar.push(nalKirp(veri, bas, i));
+      bas = i + 3;
+      i += 3;
+    } else {
+      i += 1;
+    }
+  }
+  if (bas !== -1) nallar.push(nalKirp(veri, bas, n));
+  return nallar.filter((nal) => nal.length > 0);
+}
+
+// Trims trailing zero bytes (they belong to the next start code or are trailing_zero_8bits).
+// Sondaki sıfır baytlarını kırpar (sonraki başlangıç kodunun parçasıdır ya da trailing_zero_8bits'tir).
+function nalKirp(veri: Uint8Array, bas: number, son: number): Uint8Array {
+  while (son > bas && veri[son - 1] === 0) son -= 1;
+  return veri.subarray(bas, son);
+}
+
+/**
+ * Builds an `AVCDecoderConfigurationRecord` (avcC) from SPS and PPS NAL units: version 1, profile/compat/level
+ * copied from the first SPS, 4-byte NAL length prefix, then every SPS and PPS with 16-bit lengths.
+ *
+ * SPS ve PPS NAL birimlerinden `AVCDecoderConfigurationRecord` (avcC) üretir: sürüm 1, profil/uyumluluk/seviye
+ * ilk SPS'ten, 4 baytlık NAL uzunluk öneki, ardından 16 bit uzunluklu tüm SPS ve PPS'ler.
+ */
+export function avccUret(spsler: Uint8Array[], ppsler: Uint8Array[]): Uint8Array | null {
+  if (spsler.length === 0 || ppsler.length === 0) return null;
+  if (spsler.some((x) => x.length < 4) || spsler.length > 31 || ppsler.length > 255) return null;
+  let boyut = 6;
+  for (const x of spsler) boyut += 2 + x.length;
+  boyut += 1;
+  for (const x of ppsler) boyut += 2 + x.length;
+  const cikti = new Uint8Array(boyut);
+  let k = 0;
+  cikti[k++] = 1; // configurationVersion
+  cikti[k++] = spsler[0][1]; // AVCProfileIndication
+  cikti[k++] = spsler[0][2]; // profile_compatibility
+  cikti[k++] = spsler[0][3]; // AVCLevelIndication
+  cikti[k++] = 0xff; // 6 reserved bits + lengthSizeMinusOne = 3 (4-byte lengths)
+  cikti[k++] = 0xe0 | spsler.length; // 3 reserved bits + numOfSequenceParameterSets
+  for (const x of spsler) {
+    cikti[k++] = (x.length >> 8) & 0xff;
+    cikti[k++] = x.length & 0xff;
+    cikti.set(x, k);
+    k += x.length;
+  }
+  cikti[k++] = ppsler.length;
+  for (const x of ppsler) {
+    cikti[k++] = (x.length >> 8) & 0xff;
+    cikti[k++] = x.length & 0xff;
+    cikti.set(x, k);
+    k += x.length;
+  }
+  return cikti;
+}
+
+/**
+ * Joins NAL units into AVC format: each NAL gets a 4-byte big-endian length in front (no start codes).
+ * NAL birimlerini AVC biçiminde birleştirir: her NAL'ın önüne 4 baytlık büyük-sonlu uzunluk gelir.
+ */
+export function nalleriAvcYap(nallar: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  let boyut = 0;
+  for (const x of nallar) boyut += 4 + x.length;
+  const cikti = new Uint8Array(boyut);
+  const gorunum = new DataView(cikti.buffer);
+  let k = 0;
+  for (const x of nallar) {
+    gorunum.setUint32(k, x.length, false);
+    cikti.set(x, k + 4);
+    k += 4 + x.length;
+  }
+  return cikti;
+}
+
+function baytlarEsit(a: Uint8Array | null, b: Uint8Array | null): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+export interface HazirPaket {
+  /** avcC found in this packet, or null if it carried no SPS+PPS. / Bu pakette bulunan avcC; SPS+PPS yoksa null. */
+  avcc: Uint8Array | null;
+  /** `avc1.PPCCLL` of the first SPS, or null. / İlk SPS'in `avc1.PPCCLL` dizgisi; yoksa null. */
+  codec: string | null;
+  /** Packet data in AVC format (SPS/PPS removed). / AVC biçiminde paket verisi (SPS/PPS çıkarılmış). */
+  veri: Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * Converts one Annex B packet: collects SPS/PPS into an avcC and re-frames the remaining NALs as AVC.
+ * Bir Annex B paketini çevirir: SPS/PPS'i avcC'ye toplar, kalan NAL'ları AVC olarak yeniden çerçeveler.
+ */
+export function paketiHazirla(veri: Uint8Array): HazirPaket {
+  const spsler: Uint8Array[] = [];
+  const ppsler: Uint8Array[] = [];
+  const digerleri: Uint8Array[] = [];
+  for (const nal of annexBNalAyir(veri)) {
+    const tur = nal[0] & 0x1f;
+    if (tur === 7) spsler.push(nal);
+    else if (tur === 8) ppsler.push(nal);
+    else digerleri.push(nal);
+  }
+  const avcc = avccUret(spsler, ppsler);
+  const codec = avcc
+    ? "avc1." +
+      [spsler[0][1], spsler[0][2], spsler[0][3]]
+        .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
+        .join("")
+    : null;
+  return { avcc, codec, veri: nalleriAvcYap(digerleri) };
+}
+
 export interface VideoCozucuDinleyiciler {
   onBoyut?: (genislik: number, yukseklik: number) => void;
   onFps?: (fps: number) => void;
@@ -92,6 +219,9 @@ export class VideoCozucu {
   private dinleyiciler: VideoCozucuDinleyiciler;
   private cozucu: VideoDecoder | null = null;
   private yapilandirildi = false;
+  // Last avcC the decoder was configured with; reused when a keyframe carries no SPS/PPS.
+  // Çözücünün son yapılandırıldığı avcC; anahtar karede SPS/PPS yoksa yeniden kullanılır.
+  private avcc: Uint8Array | null = null;
   private anahtarBekleniyor = true;
   private yenidenKurmaSayisi = 0;
   private kapandi = false;
@@ -128,6 +258,7 @@ export class VideoCozucu {
       }
     }
     this.yapilandirildi = false;
+    this.avcc = null;
     this.anahtarBekleniyor = true;
 
     try {
@@ -174,6 +305,7 @@ export class VideoCozucu {
         }
       }
       this.yapilandirildi = false;
+      this.avcc = null;
       this.anahtarBekleniyor = true;
       return;
     }
@@ -190,19 +322,34 @@ export class VideoCozucu {
         this.anahtarBekleniyor = true;
         return;
       }
-    } else {
-      if (!this.yapilandirildi || this.cozucu.state === "unconfigured") {
-        const codec = spsKodekMetni(paket.veri);
+    }
+
+    // Convert Annex B to AVC and pull SPS/PPS out into an avcC record.
+    // Annex B'yi AVC'ye çevir, SPS/PPS'i avcC kaydına çıkar.
+    const hazir = paketiHazirla(paket.veri);
+
+    if (paket.anahtar) {
+      const yeniAvcc = hazir.avcc ?? this.avcc;
+      // No SPS/PPS seen yet: the decoder cannot be configured, wait for a keyframe that has them.
+      // Henüz SPS/PPS görülmedi: çözücü yapılandırılamaz, onlara sahip bir anahtar kareyi bekle.
+      if (!yeniAvcc) return;
+      const degisti = !baytlarEsit(hazir.avcc, this.avcc) && hazir.avcc !== null;
+      if (!this.yapilandirildi || this.cozucu.state === "unconfigured" || degisti) {
+        const codec = hazir.codec ?? "avc1.640033";
         try {
-          // Intentionally omit `description` so WebCodecs expects Annex B start codes in-band.
-          // Bilerek `description` verilmez; böylece WebCodecs akış içi Annex B başlangıç kodlarını bekler.
+          // `description` (avcC) is given on purpose: the spec path that works on every WebKitGTK. Older
+          // versions treat a description-less stream as AVC and h264parse then fails with "no codec_data".
+          // `description` (avcC) bilerek verilir: her WebKitGTK'de çalışan spesifikasyon yolu budur. Eski
+          // sürümler description'sız akışı AVC sanır ve h264parse "no codec_data" ile reddeder.
           this.cozucu.configure({
             codec,
+            description: yeniAvcc,
             optimizeForLatency: true,
             ...(this.genislik > 0 && this.yukseklik > 0
               ? { codedWidth: this.genislik, codedHeight: this.yukseklik }
               : {}),
           });
+          this.avcc = yeniAvcc;
           this.yapilandirildi = true;
         } catch {
           this.cozucuHatasi();
@@ -216,7 +363,7 @@ export class VideoCozucu {
       const parca = new EncodedVideoChunk({
         type: paket.anahtar ? "key" : "delta",
         timestamp: paket.ptsUs,
-        data: paket.veri,
+        data: hazir.veri,
       });
       this.cozucu.decode(parca);
     } catch {
