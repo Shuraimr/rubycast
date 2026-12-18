@@ -32,11 +32,23 @@ jobs:
       # patchelf/file are needed by the AppImage bundler.
       # Tauri'nin bağlandığı WebKitGTK vb.; libclang-dev bindgen (v4l2-sys-mit) için gerekir;
       # patchelf/file AppImage paketleyicisi için gerekir.
+      #
+      # GStreamer plugins: the in-app mirror decodes H.264 with WebKitGTK's WebCodecs, which needs `appsink`
+      # (base/app) and an H.264 decoder (`avdec_h264`, libav). `bundleMediaFramework` in tauri.conf.json makes
+      # the AppImage bundler copy the plugins found on THIS machine (via pkg-config) into the AppImage, so they
+      # must be installed here; otherwise the AppImage ships only the core libs and logs "appsink not found".
+      # GStreamer eklentileri: uygulama içi yansıtma H.264'ü WebKitGTK'nin WebCodecs'iyle çözer; bunun için
+      # `appsink` (base/app) ve bir H.264 çözücü (`avdec_h264`, libav) gerekir. tauri.conf.json'daki
+      # `bundleMediaFramework`, AppImage paketleyicisine BU makinedeki eklentileri (pkg-config ile bulur)
+      # AppImage'a kopyalatır; bu yüzden burada kurulu olmalılar, yoksa AppImage yalnızca çekirdek
+      # kütüphaneleri taşır ve "appsink not found" günlüğü verir.
       - name: Sistem kütüphaneleri
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev \
-            libssl-dev libdbus-1-dev libclang-dev patchelf file rpm
+            libssl-dev libdbus-1-dev libclang-dev patchelf file rpm \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
 
       - uses: actions/setup-node@v4
         with:

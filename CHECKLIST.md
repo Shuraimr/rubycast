@@ -5,8 +5,8 @@ Tasarım: `docs/TASARIM-v1.md`.
 
 ## v1 (şimdi)
 
-- [ ] Tasarım onayı (Figma sayfa 06)
-- [ ] GitHub Actions derlemesi yeşil (`.github/workflows/derle.yml`)
+- [x] Tasarım onayı (Figma sayfa 06)
+- [x] GitHub Actions derlemesi yeşil (`.github/workflows/derle.yml`)
 - [ ] Sadeleştirme: kaldırılanlar koddan çıktı (görev 06, bölüm 1)
 - [ ] Mod seçimi + A1 yeni ayrıntı bölmesi
 - [ ] Kamera modu: K1 başlat/durdur, scrcpy `--v4l2-sink`
