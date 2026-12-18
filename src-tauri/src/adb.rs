@@ -460,7 +460,7 @@ fn boyut_ayristir(metin: &str) -> Option<(u32, u32)> {
 }
 
 fn son_satir(metin: &str) -> String {
-    metin.lines().map(str::trim).filter(|s| !s.is_empty()).last().unwrap_or("").to_string()
+    metin.lines().map(str::trim).filter(|s| !s.is_empty()).next_back().unwrap_or("").to_string()
 }
 
 /// XDG Pictures/rubycast (on a Turkish system ~/Resimler/rubycast); without XDG dirs ~/Resimler/rubycast.

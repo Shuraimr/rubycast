@@ -6,6 +6,7 @@
 //! What the two services mean (Android 11+ wireless debugging):
 //! - `_adb-tls-connect`: wireless debugging is ON; this is the port `adb connect` needs (it changes every time).
 //! - `_adb-tls-pairing`: the phone is showing a pairing screen (QR or 6-digit code) right now; this is the `adb pair` port.
+//!
 //! İki servisin anlamı (Android 11+ kablosuz hata ayıklama):
 //! - `_adb-tls-connect`: kablosuz hata ayıklama AÇIK; `adb connect`in istediği port budur (her açılışta değişir).
 //! - `_adb-tls-pairing`: telefon şu an bir eşleştirme ekranı gösteriyor (QR ya da 6 haneli kod); `adb pair` portu budur.
@@ -236,6 +237,7 @@ pub async fn yenile(app: &AppHandle, uyg: &Arc<Uygulama>) -> Vec<Cihaz> {
 ///    otherwise "not paired". A pairing service on the same IP fills `eslestirmePortu`.
 /// 3. A pairing service alone (phone shows the "pair with code" screen before its connect service was seen).
 /// 4. Known phones not visible now → unreachable ("Recently used").
+///
 /// Returns the list and the automatic connects to start.
 /// 1. `adb devices`: `device` → hazır, `unauthorized` → telefonda izin bekliyor. Önce USB satırları; kabloda VE Wi-Fi'da
 ///    olan bir telefon bir kez görünsün.
@@ -243,6 +245,7 @@ pub async fn yenile(app: &AppHandle, uyg: &Arc<Uygulama>) -> Vec<Cihaz> {
 ///    "eşleşmemiş". Aynı IP'de eşleştirme servisi varsa `eslestirmePortu` dolar.
 /// 3. Tek başına eşleştirme servisi (telefon, bağlantı servisi görülmeden "kodla eşleştir" ekranını açmış).
 /// 4. Şu an görünmeyen bilinen telefonlar → ulaşılamıyor ("Son kullanılanlar").
+///
 /// Listeyi ve başlatılacak otomatik bağlantıları döndürür.
 fn birlestir(uyg: &Arc<Uygulama>, adb_listesi: &[AdbCihazi]) -> (Vec<Cihaz>, Vec<(String, Ipv4Addr, u16)>) {
     let t = &uyg.tarama;
