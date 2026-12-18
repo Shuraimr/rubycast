@@ -387,6 +387,11 @@ struct AkisTutamaci {
     tampon: Mutex<GopTamponu>,
     forward_port: Mutex<Option<u16>>,
     ekran_kapali: Mutex<bool>,
+    /// True once the first media frame has been handed to the client. Screen-off is only sent after this point
+    /// (like scrcpy, which sends it once everything is set up), so a sleeping phone never leaves the user without a picture.
+    /// İlk medya karesi istemciye verildiyse true. Ekran kapatma ancak bundan sonra gönderilir (scrcpy de her şey
+    /// kurulduktan sonra gönderir); böylece uyuyan telefon kullanıcıyı görüntüsüz bırakmaz.
+    ilk_kare_gitti: Mutex<bool>,
     /// The profile currently applied to this session; live changes update it (see `Akis::profil_degisti`).
     /// Bu oturumda şu an uygulanan profil; canlı değişiklikler bunu günceller (bkz. `Akis::profil_degisti`).
     profil: Mutex<Profil>,
@@ -515,6 +520,13 @@ impl Akis {
             None => {}
         }
         if let Some(kapat) = fark.ekrani_kapat {
+            // Before the first frame the video loop applies the (already stored) profile itself; sending now would
+            // blank the phone before the user sees anything. Afterwards the picture is flowing, so apply at once.
+            // İlk kareden önce video döngüsü (zaten saklanan) profili kendisi uygular; şimdi göndermek kullanıcı
+            // görüntü görmeden telefonu karartır. Sonrasında görüntü akıyor, hemen uygula.
+            if !*kilitle(&t.ilk_kare_gitti) {
+                return;
+            }
             // Only mark the screen as off when the message could actually be queued, so teardown restores it.
             // İleti gerçekten kuyruğa girdiyse ekranı kapalı say; kapatma sırasında geri açılabilsin.
             if t.kontrol_gonder(kodla_ekran_gucu(!kapat)).is_ok() {
@@ -610,6 +622,7 @@ pub async fn baslat(
         tampon: Mutex::new(GopTamponu::default()),
         forward_port: Mutex::new(None),
         ekran_kapali: Mutex::new(false),
+        ilk_kare_gitti: Mutex::new(false),
         profil: Mutex::new(profil),
         ses_sureci: Mutex::new(None),
         scrcpy: scrcpy.clone(),
@@ -845,13 +858,14 @@ async fn bir_kez_akis(
     });
     *kilitle(&tutamac.kontrol) = Some(kontrol_tx.clone());
 
-    // Register virtual UHID keyboard ("rubycast") and apply initial screen-off profile option.
-    // Sanal UHID klavyeyi ("rubycast") kaydet ve başlangıçtaki ekranı kapatma profil ayarını uygula.
+    // Register virtual UHID keyboard ("rubycast"). Screen-off is NOT sent here: if it went out before the first video
+    // frame, the phone would be dark (or locked) and no picture would arrive until the user woke it. It is sent from
+    // the video loop after the first frame instead, like scrcpy's --turn-screen-off.
+    // Sanal UHID klavyeyi ("rubycast") kaydet. Ekran kapatma burada GÖNDERİLMEZ: ilk video karesinden önce giderse
+    // telefon kararır (ya da kilitlenir) ve kullanıcı uyandırana kadar görüntü gelmez. Bunun yerine scrcpy'nin
+    // --turn-screen-off'u gibi, ilk kareden sonra video döngüsünden gönderilir.
     let _ = kontrol_tx.send(kodla_uhid_olustur(UHID_KLAVYE_ID, UHID_KLAVYE_ADI, &UHID_RAPOR_TANIMI));
-    if profil.ekrani_kapat {
-        let _ = kontrol_tx.send(kodla_ekran_gucu(false));
-        *kilitle(&tutamac.ekran_kapali) = true;
-    }
+    *kilitle(&tutamac.ilk_kare_gitti) = false;
 
     // Start companion audio player if enabled in profile.
     // Profilde açıksa eşlik eden ses oynatıcısını başlat.
@@ -957,6 +971,21 @@ async fn bir_kez_akis(
                 let ipc = ipc_kare_paketi(anahtar, pts_us, on_ek.as_deref(), &yuk);
                 kilitle(&tutamac.tampon).kare_kaydet(anahtar, ipc.clone());
                 tutamac.video_gonder(ipc);
+
+                // First media frame delivered: now it is safe to turn the phone screen off. The flag is set before
+                // reading the profile so a concurrent live change (`profil_degisti`) is never lost.
+                // İlk medya karesi teslim edildi: telefon ekranını kapatmak artık güvenli. Bayrak, profil okunmadan
+                // önce kurulur; böylece eşzamanlı canlı değişiklik (`profil_degisti`) kaybolmaz.
+                let ilk_kare = {
+                    let mut bayrak = kilitle(&tutamac.ilk_kare_gitti);
+                    !std::mem::replace(&mut *bayrak, true)
+                };
+                if ilk_kare {
+                    let kapat = kilitle(&tutamac.profil).ekrani_kapat;
+                    if kapat && !*kilitle(&tutamac.ekran_kapali) && kontrol_tx.send(kodla_ekran_gucu(false)).is_ok() {
+                        *kilitle(&tutamac.ekran_kapali) = true;
+                    }
+                }
             }
         }
     }
@@ -1035,6 +1064,11 @@ fn sunucu_argumanlari(seri: &str, surum: &str, scid_hex: &str, profil: &Profil) 
         format!("max_fps={}", profil.fps),
         format!("video_bit_rate={bit_hizi_bps}"),
         format!("stay_awake={}", profil.uyanik_tut),
+        // Wake a sleeping phone before streaming (the server presses POWER only when the screen is off). Default is
+        // already true, but being explicit keeps behaviour stable if scrcpy ever changes it.
+        // Uyuyan telefonu akıştan önce uyandır (sunucu yalnızca ekran kapalıysa GÜÇ tuşuna basar). Varsayılan zaten
+        // true; açıkça yazmak scrcpy ileride değiştirse de davranışı sabit tutar.
+        "power_on=true".into(),
         "power_off_on_close=false".into(),
     ]
 }
@@ -1116,12 +1150,19 @@ mod testler {
         let eski = Profil::default();
         assert_eq!(canli_fark(&eski, &eski), CanliFark::default());
 
-        let yeni = Profil { ses: false, ekrani_kapat: false, uyanik_tut: false, ..Profil::default() };
+        let yeni = Profil { ses: false, ekrani_kapat: true, uyanik_tut: false, ..Profil::default() };
         // uyanik_tut is not live-changeable, so it never shows up. / uyanik_tut canlı değişmez, görünmez.
-        assert_eq!(canli_fark(&eski, &yeni), CanliFark { ses: Some(false), ekrani_kapat: Some(false) });
+        assert_eq!(canli_fark(&eski, &yeni), CanliFark { ses: Some(false), ekrani_kapat: Some(true) });
 
         let sadece_ses = Profil { ses: false, ..Profil::default() };
         assert_eq!(canli_fark(&eski, &sadece_ses), CanliFark { ses: Some(false), ekrani_kapat: None });
+    }
+
+    #[test]
+    fn sunucu_argumanlari_telefonu_uyandirir() {
+        // power_on=true makes the server wake a sleeping phone before streaming. / Sunucu uyuyan telefonu akıştan önce uyandırır.
+        let args = sunucu_argumanlari("seri", "3.0", "0000abcd", &Profil::default());
+        assert!(args.contains(&"power_on=true".to_string()));
     }
 
     #[test]

@@ -68,3 +68,19 @@ Kullanıcı eski M3 tasarımını da "çok padding" diye reddetmişti. Hedef: g�
 
 - `nix develop -c npm run check` 0 hata. Rust için yeni birim testleri yazılmış (CI çalıştıracak).
 - Türkçe kısa özet: değişen dosyalar, kısayol tablosu, emin olmadığın noktalar (özellikle derlenemeyen Rust kodu).
+
+## 5. Ekranı kapatma görüntüyü kesiyor (ek, 2026-12-18)
+
+Kullanıcı: "telefonun ekranını açana kadar görüntü gelmiyor; hem ekranı kapatıyor hem ben açıp şifre girene kadar görüntü yok.
+`scrcpy -S` normalde çalışır."
+
+Şu an `akis.rs` (~851) `kodla_ekran_gucu(false)`'u oturum açılır açılmaz, ilk görüntüden ÖNCE gönderiyor.
+- **Varsayılan değişsin:** `depo.rs`'teki iki `Default` içinde `ekrani_kapat: false` (telefonun ekranı açık kalır). Kayıtlı eski
+  profiller kendi değerini korur.
+- **Sıra scrcpy gibi olsun:** ekran kapatma, ilk video paketi istemciye ulaştıktan sonra gönderilir (akış döngüsünde "ilk paket"
+  bayrağı). Telefon uyuyorsa önce uyanır: sunucu argümanlarına açıkça `power_on=true` ekle.
+- scrcpy'nin `--turn-screen-off` davranışını kaynağından doğrula (github.com/Genymobile/scrcpy, `app/src/scrcpy.c` ve
+  `server/.../Controller.java` `SET_DISPLAY_POWER`): farklı bir adım varsa (ör. gecikme, `--stay-awake` ilişkisi) aynısını uygula
+  ve özette yaz.
+- Canlı değişiklik (bölüm 2) bu sırayı bozmasın: oturum sürerken anahtar açılırsa hemen gönderilir (görüntü zaten akıyor).
+- Birim testi: varsayılan profilde `ekrani_kapat == false`; sunucu argümanlarında `power_on=true`.

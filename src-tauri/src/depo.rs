@@ -167,7 +167,7 @@ impl Default for Profil {
             maks_boyut: 1920,
             fps: 60,
             ses: true,
-            ekrani_kapat: true,
+            ekrani_kapat: false,
             uyanik_tut: true,
             klavye_ayarlandi: false,
             klavye_kisayollari: true,
@@ -381,6 +381,13 @@ mod testler {
         assert_eq!(profil.kisayol_tusu, KisayolTusu::Alt);
         assert_eq!(profil.kamera, KameraAyar::default());
         assert_eq!(profil.otomatik_bit_hizi_mbps(), 8);
+
+        // Fresh profiles keep the phone screen on (like plain `scrcpy`); the old file above stored its own value.
+        // Yeni profillerde telefon ekranı açık kalır (düz `scrcpy` gibi); yukarıdaki eski dosya kendi değerini taşıdı.
+        assert!(!Profil::default().ekrani_kapat);
+        // Camera mode still turns the screen off by default (approved v1 design): a webcam phone needs no lit screen.
+        // Kamera kipi ekranı varsayılan olarak yine kapatır (onaylı v1 tasarımı): kamera olan telefonun ekranı yanmasın.
+        assert!(KameraAyar::default().ekrani_kapat);
 
         let yuksek = Profil { maks_boyut: 1920, ..Profil::default() };
         assert_eq!(yuksek.otomatik_bit_hizi_mbps(), 16);

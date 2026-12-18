@@ -58,7 +58,7 @@
       maksBoyut: 1920,
       fps: 60,
       ses: true,
-      ekraniKapat: true,
+      ekraniKapat: false,
       uyanikTut: true,
       klavyeAyarlandi: false,
       klavyeKisayollari: true,
