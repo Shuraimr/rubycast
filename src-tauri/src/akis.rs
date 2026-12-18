@@ -26,7 +26,7 @@ use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 use tokio::sync::{mpsc, watch};
 
 use crate::adb::{self, Adb};
@@ -682,7 +682,7 @@ async fn bir_kez_akis(
     // 3. Start scrcpy-server via `adb shell app_process` (argument array, no shell concatenation).
     // 3. `adb shell app_process` ile scrcpy-server'ı başlat (argüman dizisi, kabuk birleştirmesi yok).
     let args = sunucu_argumanlari(&bilgi.seri, &bilgi.surum, &scid_hex, &bilgi.profil);
-    let mut sunucu = match Command::new(bilgi.adb.yol())
+    let mut sunucu = match crate::ortam::komut(bilgi.adb.yol())
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

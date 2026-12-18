@@ -19,6 +19,7 @@ mod depo;
 mod eslestirme;
 mod kamera;
 mod komutlar;
+mod ortam;
 mod tarama;
 mod yansitma;
 

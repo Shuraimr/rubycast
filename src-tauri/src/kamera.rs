@@ -28,7 +28,6 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
-use tokio::process::Command;
 use tokio::sync::mpsc;
 use v4l::buffer::Type;
 use v4l::io::mmap::Stream as MmapStream;
@@ -651,7 +650,7 @@ async fn bir_kez_kamera(
     komut_rx: &mut mpsc::UnboundedReceiver<OturumKomutu>,
 ) -> (CalismaSonucu, Option<i32>, Option<String>) {
     let args = scrcpy_argumanlari(seri, aygit, ayar);
-    let mut cmd = Command::new(scrcpy);
+    let mut cmd = crate::ortam::komut(scrcpy);
     cmd.args(&args)
         .env("ADB", adb.yol())
         .stdin(Stdio::null())
@@ -814,7 +813,7 @@ async fn baslangic_sonrasi(adb: PathBuf, seri: String, pid: Option<u32>, ekrani_
         for _ in 0..20 {
             tokio::time::sleep(Duration::from_millis(500)).await;
             if let Some(id) = scrcpy_ses_akisi(&pactl, pid).await {
-                let _ = Command::new(&pactl)
+                let _ = crate::ortam::komut(&pactl)
                     .args(["move-sink-input", &id.to_string(), MIK_SINK_ADI])
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
@@ -842,7 +841,7 @@ async fn scrcpy_ses_akisi(pactl: &Path, pid: u32) -> Option<u64> {
 
 /// `pactl -f json list <nesne>` output as text. / `pactl -f json list <nesne>` çıktısı metin olarak.
 async fn pactl_json(pactl: &Path, nesne: &str) -> Option<String> {
-    let cikti = Command::new(pactl).args(["-f", "json", "list", nesne]).stderr(Stdio::null()).output().await.ok()?;
+    let cikti = crate::ortam::komut(pactl).args(["-f", "json", "list", nesne]).stderr(Stdio::null()).output().await.ok()?;
     Some(String::from_utf8_lossy(&cikti.stdout).into_owned())
 }
 
@@ -890,7 +889,7 @@ fn satirlari_aktar<R: AsyncRead + Unpin + Send + 'static>(akis: R, gonderen: mps
 // --- PipeWire / PulseAudio sanal mikrofon yardımcıları (yalnızca argüman dizisi, kabuk yok) ---
 
 async fn pactl_load_module(pactl: &Path, args: &[&str]) -> Option<u32> {
-    let cikti = Command::new(pactl)
+    let cikti = crate::ortam::komut(pactl)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -933,7 +932,7 @@ async fn mikrofon_kur(pactl: &Path) -> Vec<u32> {
 
 async fn mikrofon_sustur(pactl: &Path, sustur: bool) {
     let deger = if sustur { "1" } else { "0" };
-    let _ = Command::new(pactl)
+    let _ = crate::ortam::komut(pactl)
         .args(["set-source-mute", MIK_KAYNAK_ADI, deger])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -941,7 +940,7 @@ async fn mikrofon_sustur(pactl: &Path, sustur: bool) {
         .kill_on_drop(true)
         .status()
         .await;
-    let _ = Command::new(pactl)
+    let _ = crate::ortam::komut(pactl)
         .args(["set-sink-mute", MIK_SINK_ADI, deger])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -955,7 +954,7 @@ fn mikrofon_kaldir_senkron(pactl: &Path, moduller: &[u32]) {
     // Unload in reverse order (remap-source first, then null-sink).
     // Ters sırada kaldır (önce remap-source, sonra null-sink).
     for id in moduller.iter().rev() {
-        let _ = std::process::Command::new(pactl)
+        let _ = crate::ortam::komut_std(pactl)
             .args(["unload-module", &id.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

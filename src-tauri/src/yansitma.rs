@@ -22,7 +22,6 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
-use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
 
 use crate::adb::Adb;
@@ -123,7 +122,7 @@ impl YardimciSurec {
 pub fn ses_baslat(seri: String, adb: Adb, scrcpy: PathBuf) -> YardimciSurec {
     let (durdur_tx, mut durdur_rx) = watch::channel(false);
     tauri::async_runtime::spawn(async move {
-        let mut cocuk = match Command::new(&scrcpy)
+        let mut cocuk = match crate::ortam::komut(&scrcpy)
             .args(["-s", &seri, "--no-video", "--no-window", "--no-control"])
             .env("ADB", adb.yol())
             .stdin(Stdio::null())
@@ -243,7 +242,7 @@ async fn bir_kez_calistir(
     o: &Oturum,
     durdur: &mut watch::Receiver<bool>,
 ) -> Result<(Option<i32>, Option<String>, bool), Hata> {
-    let mut cocuk = Command::new(&o.scrcpy)
+    let mut cocuk = crate::ortam::komut(&o.scrcpy)
         .args(argumanlar(o))
         .env("ADB", o.adb.yol())
         .stdin(Stdio::null())

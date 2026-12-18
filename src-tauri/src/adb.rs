@@ -28,7 +28,6 @@ use std::process::{Output, Stdio};
 use std::time::Duration;
 
 use serde::Serialize;
-use tokio::process::Command;
 
 use crate::Hata;
 
@@ -59,7 +58,7 @@ pub fn arac_bul(ayar: Option<&str>, ad: &str) -> Option<PathBuf> {
 /// Runs `yol args…` briefly and returns its combined output (for `--version` style checks).
 /// `yol args…` komutunu kısa süreliğine çalıştırır, birleşik çıktısını döndürür (`--version` türü denetimler için).
 pub async fn arac_ciktisi(yol: &Path, args: &[&str]) -> Option<String> {
-    let cocuk = Command::new(yol)
+    let cocuk = crate::ortam::komut(yol)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -131,7 +130,7 @@ impl Adb {
     /// adb'yi bir argüman dizisi ve zaman aşımıyla çalıştırır. `kill_on_drop`: zaman aşımı geleceği düşürünce alt süreç
     /// de öldürülür; takılı adb istemcileri birikmez.
     async fn ham(&self, args: &[&str], sure: Duration) -> Result<Output, Hata> {
-        let cocuk = Command::new(&self.yol)
+        let cocuk = crate::ortam::komut(&self.yol)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -328,7 +327,7 @@ impl Adb {
     /// Uygulama kapanırken (async çalışma zamanı kapanırken) forward kuralımızı eşzamanlı olarak siler.
     pub fn forward_sil_senkron(&self, seri: &str, port: u16) {
         let yerel = format!("tcp:{port}");
-        let _ = std::process::Command::new(&self.yol)
+        let _ = crate::ortam::komut_std(&self.yol)
             .args(["-s", seri, "forward", "--remove", &yerel])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
