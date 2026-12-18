@@ -1123,10 +1123,11 @@ pub fn yuyv_to_rgba_kucult(veri: &[u8], src_w: u32, src_h: u32, maks_w: u32) -> 
         let satir = sy * w * 2;
         for dx in 0..dst_w {
             let sx = (u64::from(dx) * u64::from(src_w) / u64::from(dst_w)) as usize;
-            let baz = satir + (sx & !1) * 2;
-            let y = if (sx & 1) == 0 { veri[baz] } else { veri[baz + 2] };
-            let u = veri[baz + 1];
-            let v = veri[baz + 3];
+            // Start of the 4-byte YUYV pair (Y0 U Y1 V) that holds pixel `sx`. / `sx` pikselini içeren 4 baytlık YUYV çiftinin (Y0 U Y1 V) başı.
+            let cift_pik = satir + (sx & !1) * 2;
+            let y = if (sx & 1) == 0 { veri[cift_pik] } else { veri[cift_pik + 2] };
+            let u = veri[cift_pik + 1];
+            let v = veri[cift_pik + 3];
             let (r, g, b) = yuv_to_rgb(y, u, v);
             let out = ((dy as usize) * (dst_w as usize) + (dx as usize)) * 4;
             cikti[out] = r;
