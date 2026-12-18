@@ -35,3 +35,6 @@ dirs = "6"
 # Reading frames from the v4l2loopback virtual camera for the in-app preview (MIT).
 # Uygulama içi önizleme için v4l2loopback sanal kamerasından kare okuma (MIT).
 v4l = "0.14"
+# Only for fcntl(FD_CLOEXEC) on the v4l device (already pulled in by v4l and tokio). MIT OR Apache-2.0.
+# Yalnızca v4l aygıtına fcntl(FD_CLOEXEC) için (v4l ve tokio zaten getiriyor). MIT OR Apache-2.0.
+libc = "0.2"

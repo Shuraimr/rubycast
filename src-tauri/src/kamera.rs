@@ -661,6 +661,22 @@ async fn bir_kez_kamera(
         cmd.env("PULSE_SINK", MIK_SINK_ADI);
     }
 
+    // Listen for new playback streams *before* scrcpy starts, so its microphone stream is moved the moment it
+    // appears (see `baslangic_sonrasi`).
+    // Yeni çalma akışlarını scrcpy başlamadan *önce* dinlemeye başla; mikrofon akışı belirdiği anda taşınsın
+    // (bkz. `baslangic_sonrasi`).
+    let abone = match (&tutamac.pactl_yolu, ayar.mikrofon_acik) {
+        (Some(pactl), true) => crate::ortam::komut(pactl)
+            .arg("subscribe")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok(),
+        _ => None,
+    };
+
     let mut cocuk = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -679,6 +695,7 @@ async fn bir_kez_kamera(
         cocuk.id(),
         ayar.ekrani_kapat,
         if ayar.mikrofon_acik { tutamac.pactl_yolu.clone() } else { None },
+        abone,
     ));
 
     let (satir_tx, mut satir_rx) = mpsc::unbounded_channel::<String>();
@@ -799,34 +816,84 @@ async fn bir_kez_kamera(
 /// Why move the stream: PipeWire's stream-restore remembers where the "scrcpy" app played last time and
 /// ignores `PULSE_SINK` (tested: the phone microphone came out of the speakers). Moving the stream found by
 /// its process id always works.
+/// Why `pactl subscribe` instead of polling: until the move, the phone microphone plays on the speakers, the
+/// microphone hears them and it howls (reported by the user with 500 ms polling). The subscription reacts
+/// within milliseconds of the stream appearing.
 /// Why a key event: `--turn-screen-off` crashes the camera server (see `scrcpy_argumanlari`).
 ///
 /// scrcpy başladıktan hemen sonra çalışır: mikrofon akışını sanal çıkışa yönlendirir ve telefon ekranını uyutur.
 /// Akış neden taşınıyor: PipeWire'ın stream-restore'u "scrcpy" uygulamasının son çaldığı yeri hatırlıyor ve
 /// `PULSE_SINK`'i yok sayıyor (denendi: telefon mikrofonu hoparlörden çıktı). Süreç kimliğiyle bulunan akışı
 /// taşımak her zaman çalışır.
+/// Neden yoklama değil `pactl subscribe`: taşınana dek telefon mikrofonu hoparlörden çalar, mikrofon bunu duyar
+/// ve geri besleme ötüşü olur (500 ms yoklamayla kullanıcı yaşadı). Abonelik akış belirdikten milisaniyeler
+/// sonra tepki verir.
 /// Neden tuş olayı: `--turn-screen-off` kamera sunucusunu çökertiyor (bkz. `scrcpy_argumanlari`).
-async fn baslangic_sonrasi(adb: PathBuf, seri: String, pid: Option<u32>, ekrani_kapat: bool, pactl: Option<PathBuf>) {
+async fn baslangic_sonrasi(
+    adb: PathBuf,
+    seri: String,
+    pid: Option<u32>,
+    ekrani_kapat: bool,
+    pactl: Option<PathBuf>,
+    abone: Option<tokio::process::Child>,
+) {
     if let (Some(pactl), Some(pid)) = (pactl, pid) {
-        // The audio stream appears ~1–2 s after start; give up after 10 s.
-        // Ses akışı başlangıçtan ~1–2 sn sonra belirir; 10 sn sonra vazgeç.
-        for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            if let Some(id) = scrcpy_ses_akisi(&pactl, pid).await {
-                let _ = crate::ortam::komut(&pactl)
-                    .args(["move-sink-input", &id.to_string(), MIK_SINK_ADI])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .await;
-                break;
-            }
-        }
+        ses_akisini_tasi(&pactl, pid, abone).await;
     }
     if ekrani_kapat {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let _ = adb::arac_ciktisi(&adb, &["-s", &seri, "shell", "input", "keyevent", "KEYCODE_SLEEP"]).await;
     }
+}
+
+/// Waits (max 15 s) for scrcpy's playback stream and moves it into the virtual sink.
+/// scrcpy'nin çalma akışını bekler (en çok 15 sn) ve sanal çıkışa taşır.
+async fn ses_akisini_tasi(pactl: &Path, pid: u32, abone: Option<tokio::process::Child>) {
+    let tasi = |id: u64| async move {
+        let _ = crate::ortam::komut(pactl)
+            .args(["move-sink-input", &id.to_string(), MIK_SINK_ADI])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await;
+    };
+    let son = Instant::now() + Duration::from_secs(15);
+
+    if let Some(mut abone) = abone {
+        if let Some(cikti) = abone.stdout.take() {
+            let mut satirlar = BufReader::new(cikti).lines();
+            // The stream may already exist before the first event is read. / Akış ilk olay okunmadan var olabilir.
+            if let Some(id) = scrcpy_ses_akisi(pactl, pid).await {
+                tasi(id).await;
+                return;
+            }
+            while let Ok(Ok(Some(satir))) = tokio::time::timeout_at(son.into(), satirlar.next_line()).await {
+                if yeni_akis_olayi(&satir).is_some() {
+                    if let Some(id) = scrcpy_ses_akisi(pactl, pid).await {
+                        tasi(id).await;
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+    }
+
+    // Fallback when `pactl subscribe` could not start: poll quickly. / `pactl subscribe` açılamazsa hızlı yokla.
+    while Instant::now() < son {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if let Some(id) = scrcpy_ses_akisi(pactl, pid).await {
+            tasi(id).await;
+            return;
+        }
+    }
+}
+
+/// Index from a `pactl subscribe` line announcing a new playback stream:
+/// `Event 'new' on sink-input #68453` → `Some(68453)`.
+/// Yeni bir çalma akışını bildiren `pactl subscribe` satırındaki numara.
+pub fn yeni_akis_olayi(satir: &str) -> Option<u64> {
+    satir.trim().strip_prefix("Event 'new' on sink-input #")?.parse().ok()
 }
 
 /// Index of the sink input (playback stream) that belongs to process `pid`, from `pactl -f json`.
@@ -985,7 +1052,19 @@ fn onizleme_dongusu(app: AppHandle, aygit: String, tutamac: Arc<KameraTutamaci>)
         }
 
         let dev = match Device::with_path(&aygit) {
-            Ok(d) => d,
+            Ok(d) => {
+                // The v4l crate opens the device without O_CLOEXEC, so every program started while the preview
+                // is open (scrcpy on flip/torch/zoom, adb, the mirroring scrcpy) inherited `/dev/video10` and
+                // kept it busy: the next camera session could not write to it ("Device or resource busy").
+                // v4l paketi aygıtı O_CLOEXEC olmadan açıyor; önizleme açıkken başlatılan her program (çevir/fener/
+                // yakınlaştırmada scrcpy, adb, yansıtma scrcpy'si) `/dev/video10`'u devralıp meşgul tutuyordu:
+                // sonraki kamera oturumu ona yazamıyordu ("Device or resource busy").
+                // SAFETY: `fd` is a valid descriptor owned by `d` for this call. / `fd`, `d`'nin geçerli tanıtıcısı.
+                unsafe {
+                    libc::fcntl(d.handle().fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+                }
+                d
+            }
             Err(_) => {
                 ardisik_hata += 1;
                 if ardisik_hata >= 15 {
@@ -1320,6 +1399,13 @@ mod testler {
         assert_eq!(ses_akisi_bul(akislar, istemciler, 795067), Some(37183));
         assert_eq!(ses_akisi_bul(akislar, istemciler, 1), None);
         assert_eq!(ses_akisi_bul("bozuk", istemciler, 795067), None);
+    }
+
+    #[test]
+    fn pactl_abonelik_satiri() {
+        assert_eq!(yeni_akis_olayi("Event 'new' on sink-input #68453"), Some(68453));
+        assert_eq!(yeni_akis_olayi("Event 'change' on sink-input #68453"), None);
+        assert_eq!(yeni_akis_olayi("Event 'new' on client #12"), None);
     }
 
     #[test]
