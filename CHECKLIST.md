@@ -29,6 +29,13 @@ Tasarım: `docs/TASARIM-v1.md`.
 - [ ] Kablosuz eşleştirme: QR, 6 haneli kod, IP
 - [ ] Kamera: Zoom/Discord/OBS'te "rubycast" görünüyor, 30 dk ısınma denemesi
 
+## v2
+
+- [ ] **Eski telefonlar için yardımcı uygulama (Android 5–11):** Kotlin + CameraX, kamerayı H.264'e kodlar, adb tüneliyle
+  bilgisayara yollar; bilgisayar tarafı aynı kalır (görüntü kaynağı değişir). Neden: scrcpy kamerayı yalnızca Android 12+'da
+  açabiliyor (kullanıcı kararı 2026-12-18: v1 Android 12+, yardımcı uygulama v2).
+- [ ] Android 12+ olup üretici kısıtı yüzünden kamerayı açamayan telefonlar da yardımcı uygulamaya düşsün
+
 ## Sonra eklenecek (v1'den çıkarıldı, kod geçmişte: `35bc880`)
 
 - [ ] Kayıt (ayrı scrcpy süreci `--record`)
