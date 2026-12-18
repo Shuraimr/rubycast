@@ -27,7 +27,22 @@ export const EKRAN_PAYI = 0.9;
 
 /** Normal (device list) minimum size; mirrors `minWidth`/`minHeight` in tauri.conf.json. */
 /** Normal (cihaz listesi) en küçük boyut; tauri.conf.json'daki `minWidth`/`minHeight` ile aynı. */
-export const NORMAL_EN_AZ = { genislik: 720, yukseklik: 520 } as const;
+export const NORMAL_EN_AZ = { genislik: 360, yukseklik: 520 } as const;
+
+/**
+ * Window widths below this many logical px use the one-column ("narrow") layout of the device screen: list first,
+ * detail full width after a tap. At or above it the two-pane layout stays. One constant for the whole app.
+ * Bu mantıksal px genişliğinin altındaki pencereler cihaz ekranında tek sütunlu ("dar") düzeni kullanır: önce liste,
+ * dokununca tam genişlikte ayrıntı. Eşikte ve üstünde iki bölmeli düzen kalır. Bütün uygulama için tek sabit.
+ */
+export const DAR_PENCERE_PX = 640;
+
+/** True when a window of this width gets the narrow layout. / Bu genişlikteki pencere dar düzen alır mı. */
+export function darPencereMi(genislik: number): boolean {
+  // A width of 0 means "not measured yet" (before the first layout), which must not flash the narrow layout.
+  // 0 genişlik "henüz ölçülmedi" demektir (ilk yerleşimden önce); dar düzen göz kırpmasın.
+  return genislik > 0 && genislik < DAR_PENCERE_PX;
+}
 
 export interface Boyut {
   genislik: number;

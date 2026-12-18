@@ -30,6 +30,9 @@
     onbaglan: () => void;
     onkameraSurucuDenetle: () => Promise<string | null>;
     onbildir: (metin: string, tur?: "bilgi" | "hata") => void;
+    /** Narrow window: full width, with a "back to devices" button on top. / Dar pencere: tam genişlik, üstte "cihazlara dön". */
+    dar?: boolean;
+    ongeri?: () => void;
   }
 
   let {
@@ -47,6 +50,8 @@
     onbaglan,
     onkameraSurucuDenetle,
     onbildir,
+    dar = false,
+    ongeri,
   }: Props = $props();
 
   let eslestirDugme = $state<HTMLButtonElement | null>(null);
@@ -103,7 +108,13 @@
   }
 </script>
 
-<aside class="panel" aria-label={cihaz.ad}>
+<aside class="panel" class:dar aria-label={cihaz.ad}>
+  {#if dar && ongeri}
+    <!-- Back to the list (N2); Escape does the same from App.svelte. / Listeye dön (N2); Escape de App.svelte'ten aynısını yapar. -->
+    <div class="geri-satir">
+      <Dugme tur="metin" ikon="solOk" onclick={ongeri}>{tr.ustCubuk.cihazlaraDon}</Dugme>
+    </div>
+  {/if}
   <div class="baslik">
     <h2 class="cihaz-ad m3-headline-s">{cihaz.ad}</h2>
     <div class="meta-satir m3-body-m">{altBilgi}</div>
@@ -182,6 +193,14 @@
     <div class="ayar-bolum">
       <h3 class="bolum-baslik m3-title-s">{tr.panel.davranis}</h3>
       <div class="ayar-liste">
+        <!-- Optional window wrap; takes effect immediately, even while mirroring. -->
+        <!-- İsteğe bağlı pencere sarma; yansıtma sürerken bile hemen etkili olur. -->
+        <Anahtar
+          etiket={tr.panel.pencereyiSigdir}
+          acik={profil.pencereyiSigdir}
+          onchange={(v) => profilGuncelle("pencereyiSigdir", v)}
+        />
+        <p class="ipucu m3-body-s">{tr.panel.pencereyiSigdirIpucu}</p>
         <Anahtar
           etiket={tr.panel.sesiAktar}
           acik={profil.ses}
@@ -227,7 +246,24 @@
     flex-direction: column;
     gap: 16px;
     overflow-y: auto;
+    overflow-x: hidden;
     min-height: 0;
+  }
+
+  /* Narrow window: the pane takes the whole row instead of 400px beside the list.
+     Dar pencere: bölme, listenin yanında 400px yerine bütün satırı kaplar. */
+  .panel.dar {
+    width: 100%;
+    flex: 1;
+    min-width: 0;
+    border-radius: var(--sekil-m);
+    padding: 8px 12px 16px;
+  }
+
+  .geri-satir {
+    /* Pull the text button's own 24px padding back so its label lines up with the heading. */
+    /* Metin düğmesinin kendi 24px dolgusunu geri çek ki etiket başlıkla hizalansın. */
+    margin-left: -12px;
   }
 
   .baslik {
@@ -247,6 +283,9 @@
 
   .meta-satir {
     color: var(--m3-on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .ana-eylemler {
@@ -280,8 +319,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     min-height: 48px;
+    flex-wrap: wrap;
   }
 
   .klavye-satir-etiket {

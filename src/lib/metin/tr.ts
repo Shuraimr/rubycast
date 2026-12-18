@@ -14,6 +14,7 @@ export const tr = {
     mdnsKapali: "mDNS kapalı · yalnızca adb",
     aracEksik: "Araç eksik",
     yenile: "Yenile",
+    cihazlaraDon: "Cihazlar",
     cihazEkle: "Cihaz ekle",
     ayarlar: "Ayarlar",
   },
@@ -102,6 +103,8 @@ export const tr = {
     ekraniKapatIpucu: "Açıkken telefonun güç tuşuna basma: telefon uyur ve görüntü durur.",
     uyanikTut: "Uyanık tut",
     uyanikTutIpucu: "Sonraki yansıtmada geçerli",
+    pencereyiSigdir: "Pencereyi telefona sığdır",
+    pencereyiSigdirIpucu: "Pencere yöneticin izin vermezse pencereyi elle daralt.",
     kisayolTusu: "Kısayol tuşu",
     kisayolTusuAlt: "Alt",
     kisayolTusuSuper: "Super",
@@ -201,6 +204,11 @@ sudo modprobe v4l2loopback`,
       // İpucu seçili değiştiriciyi gösterir; ayarla çelişmez.
       kisayollarIpucu: (m: string) =>
         `Klavye kısayolları (${m}+B geri, ${m}+H ana ekran, ${m}+S son uygulamalar, ${m}+↑/↓ ses, ${m}+P güç)`,
+      kisayollarKapaliIpucu: "Klavye kısayolları kapalı · açmak için tıkla",
+      kisayollarAcildi: (m: string) =>
+        `Klavye kısayolları açık (${m}+B geri, ${m}+H ana ekran, ${m}+S son uygulamalar)`,
+      kisayollarKapandi: "Klavye kısayolları kapalı",
+      kisayollarKapaliUyari: "Kısayollar kapalı, ⌘ ile aç",
       ekranGoruntusu: "Ekran görüntüsü",
       ekranGoruntusuKisayol: "Ctrl+S",
       tamEkran: "Tam ekran",

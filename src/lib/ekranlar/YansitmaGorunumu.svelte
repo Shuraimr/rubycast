@@ -214,10 +214,26 @@
   let sonSarilanEnBoy = 0;
   let pencereZinciri: Promise<void> = Promise.resolve();
 
+  // The whole wrap is optional (`profil.pencereyiSigdir`). Turning it off mid-session puts the remembered size back;
+  // turning it on again wraps at once (`sonSarilanEnBoy` is reset so the aspect-ratio guard does not skip it).
+  // We wait for `profilHazir` so a saved `false` is never overridden by the default `true` while the profile loads.
+  // Sarma işinin tamamı isteğe bağlıdır (`profil.pencereyiSigdir`). Oturum sürerken kapatılırsa hatırlanan boyut geri
+  // konur; yeniden açılırsa hemen sarar (`sonSarilanEnBoy` sıfırlanır, en-boy oranı bekçisi atlamasın diye).
+  // Profil yüklenirken kayıtlı `false` değerini varsayılan `true` ezmesin diye `profilHazir` beklenir.
   $effect(() => {
     const g = ekranG;
     const y = ekranY;
-    if (g <= 0 || y <= 0 || tamEkran) return;
+    if (!profilHazir || tamEkran) return;
+    if (!profil.pencereyiSigdir) {
+      sonSarilanEnBoy = 0;
+      if (pencereHatirasi) {
+        const eski = pencereHatirasi;
+        pencereHatirasi = null;
+        pencereZinciri = pencereZinciri.then(() => pencereyiGeriYukle(eski)).catch(() => {});
+      }
+      return;
+    }
+    if (g <= 0 || y <= 0) return;
     const enBoy = g / y;
     if (sonSarilanEnBoy > 0 && Math.abs(enBoy - sonSarilanEnBoy) < sonSarilanEnBoy * 0.01) return;
     sonSarilanEnBoy = enBoy;
@@ -544,6 +560,25 @@
       }
     }
 
+    if (!profil.klavyeKisayollari && !kapaliKisayolUyarildi && !klavyeKartiAcik && !girdiIci && document.activeElement === canvasEl) {
+      const eylem = kisayolEylemiBul(
+        {
+          code: olay.code,
+          altKey: olay.altKey,
+          metaKey: olay.metaKey,
+          ctrlKey: olay.ctrlKey,
+          shiftKey: olay.shiftKey,
+          altGr: olay.getModifierState("AltGraph"),
+        },
+        profil.kisayolTusu,
+      );
+      // Only the four letter shortcuts (B/H/S/P) trigger the hint, not volume arrows. / Yalnızca dört harf kısayolu uyarır.
+      if (eylem === "geri" || eylem === "ana" || eylem === "son" || eylem === "guc") {
+        kapaliKisayolUyarildi = true;
+        onbildir(tr.yansitma.araclar.kisayollarKapaliUyari);
+      }
+    }
+
     // Forward physical keys to the phone via UHID only when the video canvas has focus.
     // Fiziksel tuşları telefona UHID üzerinden yalnızca video canvas odaktayken ilet.
     if (klavyeKartiAcik || document.activeElement !== canvasEl) return;
@@ -611,12 +646,25 @@
     // Release any held keys so the phone never sees a stuck modifier after the switch.
     // Anahtardan sonra telefon takılı değiştirici görmesin diye basılı tuşları bırak.
     klavyeyiSifirla();
-    onprofilDegis({ ...profil, klavyeKisayollari: !profil.klavyeKisayollari });
+    const yeni = !profil.klavyeKisayollari;
+    onprofilDegis({ ...profil, klavyeKisayollari: yeni });
+    // Say the new state out loud: a silently-off switch looked like "shortcuts do not work".
+    // Yeni durumu söyle: sessizce kapalı kalan anahtar "kısayollar çalışmıyor" gibi görünüyordu.
+    onbildir(yeni ? tr.yansitma.araclar.kisayollarAcildi(kisayolMetni) : tr.yansitma.araclar.kisayollarKapandi);
   }
 
+  const kisayolMetni = $derived(profil.kisayolTusu === "alt" ? "Alt" : "Super");
+  // Tooltip also tells the current state, so a disabled switch is visible without clicking it.
+  // İpucu güncel durumu da söyler; kapalı anahtar tıklamadan anlaşılır.
   const kisayolIpucu = $derived(
-    tr.yansitma.araclar.kisayollarIpucu(profil.kisayolTusu === "alt" ? "Alt" : "Super"),
+    profil.klavyeKisayollari
+      ? tr.yansitma.araclar.kisayollarIpucu(kisayolMetni)
+      : tr.yansitma.araclar.kisayollarKapaliIpucu,
   );
+
+  // Once per mirror session: the user pressed a shortcut combo while shortcuts are off, so point at the switch.
+  // Oturum başına bir kez: kullanıcı kısayollar kapalıyken kısayol tuşlarına bastı; anahtarı göster.
+  let kapaliKisayolUyarildi = false;
 
   async function klavyeAyariniAc() {
     if (klavyeAciliyor) return;

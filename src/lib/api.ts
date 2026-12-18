@@ -84,6 +84,7 @@ export interface Profil {
   klavyeAyarlandi: boolean;
   klavyeKisayollari: boolean;
   kisayolTusu: KisayolTusu;
+  pencereyiSigdir: boolean;
   kamera: KameraAyar;
 }
 

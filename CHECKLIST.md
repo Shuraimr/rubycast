@@ -53,3 +53,9 @@ Tasarım: `docs/TASARIM-v1.md`.
 - [ ] Kamera ve yansıtma aynı anda (scrcpy iki oturumu destekliyor)
 - [ ] v4l2loopback yerine/yanında PipeWire kamera düğümü (çekirdek modülü gerektirmez)
 - [ ] Paketleme: Flatpak (scrcpy ve GStreamer bağımlılıkları)
+
+## Hedef: oyun oynanabilir yansıtma ve ekran kaydı (kullanıcı, 2026-12-19)
+
+- [ ] Gecikmeyi ölç: telefon dokunuşundan masaüstü karesine ms (başlıktaki "9 ms" yalnızca ağ). Hedef USB'de < 50 ms.
+- [ ] Oyun kipi: 120 fps'e kadar, H.265 seçeneği, düşük gecikmeli çözücü ayarı, fare/klavye → dokunma eşlemesi (scrcpy `--keyboard=uhid`, `--mouse=uhid`, oyun tuş haritası)
+- [ ] Ekran kaydı: yansıtılan akışı yeniden kodlamadan dosyaya yaz (scrcpy `--record` gibi, MP4/MKV, sesli)

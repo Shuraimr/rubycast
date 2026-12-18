@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EN_AZ_YUKSEKLIK, YAN_PAYI, seritliPencereBoyutu } from "../src/lib/pencere.ts";
+import { DAR_PENCERE_PX, EN_AZ_YUKSEKLIK, YAN_PAYI, darPencereMi, seritliPencereBoyutu } from "../src/lib/pencere.ts";
 
 const monitor = { genislik: 1920, yukseklik: 1080 };
 
@@ -35,4 +35,13 @@ test("yatay goruntu: pencere ekran genisliginin %90'ina sigar, oran korunur", ()
 test("monitor bilinmiyorsa mevcut yukseklik korunur", () => {
   const b = seritliPencereBoyutu(1080, 2400, 900, null);
   assert.equal(b.yukseklik, 900);
+});
+
+test("dar duzen esigi: 640 alti dar, 640 ve ustu iki bolmeli", () => {
+  assert.equal(DAR_PENCERE_PX, 640);
+  assert.equal(darPencereMi(639), true);
+  assert.equal(darPencereMi(640), false);
+  assert.equal(darPencereMi(1280), false);
+  // Not measured yet (0) must not flash the narrow layout. / Ölçülmedi (0) dar düzeni göstermemeli.
+  assert.equal(darPencereMi(0), false);
 });

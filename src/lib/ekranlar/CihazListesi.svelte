@@ -98,6 +98,8 @@
     flex: 1;
     min-width: 0;
     overflow-y: auto;
+    /* Never a sideways scrollbar, at any width. / Hiçbir genişlikte yatay kaydırma çubuğu çıkmaz. */
+    overflow-x: hidden;
   }
 
   .liste-ic {

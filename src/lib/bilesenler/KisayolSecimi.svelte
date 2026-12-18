@@ -40,8 +40,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 4px 12px;
     min-height: 48px;
+    /* Narrow panes: the two-part button drops under its label instead of overflowing. */
+    /* Dar bölmelerde iki bölümlü düğme taşmak yerine etiketin altına iner. */
+    flex-wrap: wrap;
   }
 
   .etiket-yazi {

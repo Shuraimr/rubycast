@@ -36,6 +36,7 @@
   } from "./lib/api";
   import { tr } from "./lib/metin/tr";
   import { paletiUygula } from "./lib/paletler";
+  import { darPencereMi } from "./lib/pencere";
   import UstCubuk from "./lib/ekranlar/UstCubuk.svelte";
   import AracUyari from "./lib/ekranlar/AracUyari.svelte";
   import CihazListesi from "./lib/ekranlar/CihazListesi.svelte";
@@ -67,6 +68,7 @@
       klavyeAyarlandi: false,
       klavyeKisayollari: true,
       kisayolTusu: "alt",
+      pencereyiSigdir: true,
       kamera: {
         yon: "front",
         boyut: "1280x720",
@@ -116,6 +118,16 @@
 
   let ayarlarAcik = $state(false);
 
+  // Narrow layout (< DAR_PENCERE_PX): one column. The list comes first; tapping a device opens the detail full width
+  // (N2) with a back button. `darAyrintiAcik` is only that "detail is showing" flag; the device selection itself is
+  // shared with the wide layout. The width is the window's own `innerWidth`, so no resize observer is needed.
+  // Dar düzen (< DAR_PENCERE_PX): tek sütun. Önce liste gelir; cihaza dokununca ayrıntı tam genişlikte açılır (N2),
+  // üstte geri düğmesiyle. `darAyrintiAcik` yalnızca "ayrıntı görünüyor" bayrağıdır; cihaz seçimi geniş düzenle ortaktır.
+  // Genişlik pencerenin kendi `innerWidth` değeridir, ayrı bir boyut gözlemcisi gerekmez.
+  let pencereGenislik = $state(window.innerWidth);
+  let darAyrintiAcik = $state(false);
+  const dar = $derived(darPencereMi(pencereGenislik));
+
   // Toast notification / Bildirim
   let bildirim = $state<{ metin: string; tur: "bilgi" | "hata" } | null>(null);
   let bildirimZamanlayici: number | null = null;
@@ -132,6 +144,9 @@
     eslestirmeKimlik ? (cihazlar.find((c) => c.kimlik === eslestirmeKimlik) ?? null) : null,
   );
   const aracEksik = $derived(araclar !== null && (!araclar.adb.bulundu || !araclar.scrcpy.bulundu));
+  // The detail pane shows alone only in the narrow layout, and only for a device that still exists.
+  // Ayrıntı bölmesi yalnızca dar düzende ve hâlâ var olan bir cihaz için tek başına görünür.
+  const darAyrintiGorunur = $derived(dar && darAyrintiAcik && seciliCihaz !== null);
   const herhangiKartAcik = $derived(cihazEkleAcik || eslestirmeCihaz !== null || ayarlarAcik);
 
   function bildir(metin: string, tur: "bilgi" | "hata" = "bilgi") {
@@ -415,6 +430,12 @@
     return yol;
   }
 
+  function cihazSec(kimlik: string) {
+    seciliKimlik = kimlik;
+    // Tapping a row in the narrow layout opens its detail. / Dar düzende satıra dokunmak ayrıntıyı açar.
+    darAyrintiAcik = true;
+  }
+
   function cihazEkleAc(sekme: EkleSekmesi = "qr", tetik: HTMLElement | null = cihazEkleDugme) {
     if (cihazEkleAcik && cihazEkleSekme === sekme && cihazEkleTetik === tetik) {
       cihazEkleAcik = false;
@@ -553,6 +574,13 @@
 
     if (herhangiKartAcik) return;
 
+    // Escape goes back from the narrow detail to the list. / Escape dar düzende ayrıntıdan listeye döner.
+    if (olay.key === "Escape" && darAyrintiGorunur) {
+      olay.preventDefault();
+      darAyrintiAcik = false;
+      return;
+    }
+
     const hedef = olay.target as HTMLElement | null;
     const girdiIci =
       hedef?.tagName === "INPUT" ||
@@ -583,7 +611,7 @@
   }
 </script>
 
-<svelte:window onkeydown={klavye} />
+<svelte:window onkeydown={klavye} bind:innerWidth={pencereGenislik} />
 
 <div class="kabuk">
   {#if gorunenYansitmaCihaz}
@@ -604,6 +632,7 @@
       cihazSayisi={bulunanSayisi}
       {yenileniyor}
       {ayarlarAcik}
+      {dar}
       bind:cihazEkleEl={cihazEkleDugme}
       bind:ayarlarEl={ayarlarDugme}
       onyenile={yenile}
@@ -621,11 +650,12 @@
         onipIleBaglan={(tetik) => cihazEkleAc("ip", tetik)}
       />
     {:else}
-      <main class="govde">
+      <main class="govde" class:dar>
+        {#if !darAyrintiGorunur}
         <CihazListesi
           {cihazlar}
           {seciliKimlik}
-          onsec={(kimlik) => (seciliKimlik = kimlik)}
+          onsec={cihazSec}
           onyansit={yansitBaslat}
           ongoruntuAc={goruntuyuAc}
           ondurdur={yansitDurdur}
@@ -633,8 +663,9 @@
           oneslestir={eslestirmeAc}
           onbaglan={cihazaBaglan}
         />
+        {/if}
 
-        {#if seciliCihaz}
+        {#if seciliCihaz && (!dar || darAyrintiGorunur)}
           <CihazPaneli
             cihaz={seciliCihaz}
             bilgi={cihazBilgisi}
@@ -650,6 +681,8 @@
             onbaglan={() => cihazaBaglan(seciliCihaz.kimlik)}
             onkameraSurucuDenetle={surucuDenetle}
             onbildir={bildir}
+            {dar}
+            ongeri={() => (darAyrintiAcik = false)}
           />
         {/if}
       </main>
@@ -705,5 +738,13 @@
     display: flex;
     gap: 16px;
     padding: 0 16px 16px 16px;
+  }
+
+  /* Narrow window: one column and tighter side padding; nothing may scroll sideways.
+     Dar pencere: tek sütun ve daha dar yan dolgu; hiçbir şey yana kaymaz. */
+  .govde.dar {
+    gap: 0;
+    padding: 0 8px 8px 8px;
+    min-width: 0;
   }
 </style>

@@ -162,10 +162,15 @@
   .etiket {
     position: relative;
     color: var(--m3-on-surface);
+    flex-shrink: 0;
   }
 
+  /* Long values are cut with an ellipsis instead of widening the row. / Uzun değerler satırı genişletmek yerine "…" ile kesilir. */
   .deger {
     position: relative;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--m3-on-surface-variant);
     white-space: nowrap;
   }

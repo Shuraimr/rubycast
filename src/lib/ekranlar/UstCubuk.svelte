@@ -15,6 +15,8 @@
     cihazSayisi: number;
     yenileniyor: boolean;
     ayarlarAcik: boolean;
+    /** Narrow window: only icon buttons, no scan text. / Dar pencere: yalnız simge düğmeler, tarama yazısı yok. */
+    dar?: boolean;
     cihazEkleEl?: HTMLButtonElement | null;
     ayarlarEl?: HTMLButtonElement | null;
     onyenile: () => void;
@@ -27,6 +29,7 @@
     cihazSayisi,
     yenileniyor,
     ayarlarAcik,
+    dar = false,
     cihazEkleEl = $bindable(null),
     ayarlarEl = $bindable(null),
     onyenile,
@@ -50,13 +53,15 @@
   });
 </script>
 
-<header class="ust">
+<header class="ust" class:dar>
   <div class="marka">
     <img class="logo" src={logoUrl} alt="" width="36" height="36" aria-hidden="true" />
     <span class="ad">{tr.uygulamaAdi}</span>
   </div>
 
   <div class="eylemler">
+    <!-- In the narrow layout the text moves into the refresh button's tooltip and only the status icon stays.
+         Dar düzende yazı yenile düğmesinin ipucuna taşınır, yalnız durum simgesi kalır. -->
     <div class="tarama m3-body-m" class:uyari={durum.uyari} class:hata={durum.hata}>
       {#if durum.taraniyor}
         <!-- Spinning arc only rotates while active network discovery is running (work-in-progress indicator).
@@ -72,24 +77,30 @@
       {:else}
         <Ikon ad="uyari" boyut={16} />
       {/if}
-      <span>{durum.metin}</span>
+      {#if !dar}<span>{durum.metin}</span>{/if}
     </div>
 
     <IkonDugmesi
       ikon="yenile"
-      etiket={tr.ustCubuk.yenile}
+      etiket={dar ? `${tr.ustCubuk.yenile} · ${durum.metin}` : tr.ustCubuk.yenile}
       devreDisi={yenileniyor}
       onclick={onyenile}
     />
 
-    <Dugme
-      bind:el={cihazEkleEl}
-      tur="dolu"
-      ikon="arti"
-      onclick={oncihazEkle}
-    >
-      {tr.ustCubuk.cihazEkle}
-    </Dugme>
+    {#if dar}
+      <!-- Label moves into the tooltip; the filled style keeps it the primary action. / Etiket ipucuna taşınır; dolu stil birincil eylem olduğunu korur. -->
+      <IkonDugmesi
+        bind:el={cihazEkleEl}
+        ikon="arti"
+        tur="dolu"
+        etiket={tr.ustCubuk.cihazEkle}
+        onclick={oncihazEkle}
+      />
+    {:else}
+      <Dugme bind:el={cihazEkleEl} tur="dolu" ikon="arti" onclick={oncihazEkle}>
+        {tr.ustCubuk.cihazEkle}
+      </Dugme>
+    {/if}
 
     <IkonDugmesi
       bind:el={ayarlarEl}
@@ -117,6 +128,28 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
+  }
+
+  /* Narrow window: tighter padding/gaps so logo + name + three icon buttons always fit.
+     Dar pencere: logo + ad + üç simge düğme her zaman sığsın diye daha dar dolgu ve aralık. */
+  .ust.dar {
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+  }
+
+  .ust.dar .eylemler {
+    gap: 4px;
+  }
+
+  .ust.dar .tarama {
+    margin-right: 0;
+  }
+
+  /* Plain scanning needs no icon here (the refresh tooltip says it); warnings and errors keep theirs.
+     Düz tarama için burada simge gerekmez (yenile ipucu söyler); uyarı ve hata simgesini korur. */
+  .ust.dar .tarama:not(.uyari):not(.hata) {
+    display: none;
   }
 
   .logo {

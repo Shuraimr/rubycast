@@ -176,6 +176,11 @@ pub struct Profil {
     pub klavye_kisayollari: bool,
     /// Modifier (M) of those shortcuts. / Bu kısayolların değiştiricisi (M).
     pub kisayol_tusu: KisayolTusu,
+    /// Whether the mirror window wraps itself around the phone picture (resizes and lowers its minimum size). Default on.
+    /// Why optional: tiling window managers and some users do not want the app to resize its own window.
+    /// Yansıtma penceresinin telefon görüntüsüne sarılıp sarılmayacağı (boyutlanır, alt sınırı düşer). Varsayılan açık.
+    /// Neden isteğe bağlı: döşemeli pencere yöneticileri ve bazı kullanıcılar uygulamanın kendi penceresini boyutlamasını istemez.
+    pub pencereyi_sigdir: bool,
     pub kamera: KameraAyar,
 }
 
@@ -199,6 +204,7 @@ impl Default for Profil {
             klavye_ayarlandi: false,
             klavye_kisayollari: true,
             kisayol_tusu: KisayolTusu::Alt,
+            pencereyi_sigdir: true,
             kamera: KameraAyar::default(),
         }
     }
@@ -452,6 +458,8 @@ mod testler {
         // Older files have no shortcut field: it must default to on. / Eski dosyada alan yok: varsayılan açık olmalı.
         assert!(profil.klavye_kisayollari);
         assert_eq!(profil.kisayol_tusu, KisayolTusu::Alt);
+        // Older files have no fit-window field either: it must default to on. / Eski dosyada pencere sığdırma alanı da yok: varsayılan açık.
+        assert!(profil.pencereyi_sigdir);
         assert_eq!(profil.kamera, KameraAyar::default());
         assert_eq!(profil.otomatik_bit_hizi_mbps(), 8);
 
@@ -514,5 +522,17 @@ mod testler {
         assert_eq!(secili.palet, "nord");
         assert_eq!(secili.ruby_sema, "gece");
         assert_eq!(secili.catppuccin_tadi, "frappe");
+    }
+
+    #[test]
+    fn pencereyi_sigdir_kayitli_degeri_korunur() {
+        // An explicit `false` must survive reading; a missing field means true.
+        // Açık bir `false` okunurken korunmalı; eksik alan true demektir.
+        let kapali: Profil = serde_json::from_str(r#"{ "pencereyiSigdir": false }"#).expect("profil okunamadı");
+        assert!(!kapali.pencereyi_sigdir);
+        let eksik: Profil = serde_json::from_str("{}").expect("boş profil okunamadı");
+        assert!(eksik.pencereyi_sigdir);
+        let json = serde_json::to_string(&kapali).expect("yazılamadı");
+        assert!(json.contains("\"pencereyiSigdir\":false"));
     }
 }
