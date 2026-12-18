@@ -30,5 +30,8 @@ mdns-sd = "0.19"
 # Eşleştirme QR kodu, yalnızca SVG metni olarak (görüntü paketi yok). MIT OR Apache-2.0.
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 rand = "0.9"
-# ~/.config, ~/Resimler (XDG Pictures), ~/Videolar (XDG Videos). MIT OR Apache-2.0.
+# ~/.config, ~/Resimler (XDG Pictures). MIT OR Apache-2.0.
 dirs = "6"
+# Reading frames from the v4l2loopback virtual camera for the in-app preview (MIT).
+# Uygulama içi önizleme için v4l2loopback sanal kamerasından kare okuma (MIT).
+v4l = "0.14"

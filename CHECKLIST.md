@@ -16,6 +16,7 @@ Tasarım: `docs/TASARIM-v1.md`.
 - [ ] Kamera: K3 sürücü kartı ve "Yeniden denetle"
 - [ ] Kamera: K4 bağlantı koptu, sanal kamera açık kalır
 - [ ] Yeni logo üst çubukta (`Marka/rubycast işaret`)
+- [ ] Space Grotesk yazı tipi dosyası (`src/assets/`, OFL): şimdilik yedek yazı tipine düşüyor
 
 ### Telefonla doğrulanacak (çekirdek, hiç denenmedi)
 

@@ -14,11 +14,12 @@
     onyansit: (kimlik: string) => void;
     ongoruntuAc: (kimlik: string) => void;
     ondurdur: (kimlik: string) => void;
+    onkameraDurdur: (kimlik: string) => void;
     oneslestir: (cihaz: Cihaz, tetik: HTMLElement | null) => void;
     onbaglan: (kimlik: string) => void;
   }
 
-  let { cihazlar, seciliKimlik, onsec, onyansit, ongoruntuAc, ondurdur, oneslestir, onbaglan }: Props = $props();
+  let { cihazlar, seciliKimlik, onsec, onyansit, ongoruntuAc, ondurdur, onkameraDurdur, oneslestir, onbaglan }: Props = $props();
 
   const usbliler = $derived(cihazlar.filter((c) => c.baglanti === "usb" && c.durum !== "ulasilamiyor"));
   const agdakiler = $derived(cihazlar.filter((c) => c.baglanti === "wifi" && c.durum !== "ulasilamiyor"));
@@ -39,6 +40,7 @@
               onyansit={() => onyansit(cihaz.kimlik)}
               ongoruntuAc={() => ongoruntuAc(cihaz.kimlik)}
               ondurdur={() => ondurdur(cihaz.kimlik)}
+              onkameraDurdur={() => onkameraDurdur(cihaz.kimlik)}
               oneslestir={(tetik) => oneslestir(cihaz, tetik)}
               onbaglan={() => onbaglan(cihaz.kimlik)}
             />
@@ -59,6 +61,7 @@
               onyansit={() => onyansit(cihaz.kimlik)}
               ongoruntuAc={() => ongoruntuAc(cihaz.kimlik)}
               ondurdur={() => ondurdur(cihaz.kimlik)}
+              onkameraDurdur={() => onkameraDurdur(cihaz.kimlik)}
               oneslestir={(tetik) => oneslestir(cihaz, tetik)}
               onbaglan={() => onbaglan(cihaz.kimlik)}
             />
@@ -79,6 +82,7 @@
               onyansit={() => onyansit(cihaz.kimlik)}
               ongoruntuAc={() => ongoruntuAc(cihaz.kimlik)}
               ondurdur={() => ondurdur(cihaz.kimlik)}
+              onkameraDurdur={() => onkameraDurdur(cihaz.kimlik)}
               oneslestir={(tetik) => oneslestir(cihaz, tetik)}
               onbaglan={() => onbaglan(cihaz.kimlik)}
             />

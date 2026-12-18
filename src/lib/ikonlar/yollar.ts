@@ -75,17 +75,44 @@ export const ikonYollari = {
     { t: "polygon", points: "11 5 6 9 2 9 2 15 6 15 11 19 11 5" },
     { t: "path", d: "M15.54 8.46a5 5 0 0 1 0 7.07" },
   ],
-  dondur: [
-    { t: "path", d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" },
-    { t: "path", d: "M21 3v5h-5" },
-  ],
   kamera: [
     { t: "path", d: "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" },
     { t: "circle", cx: 12, cy: 13, r: 3 },
   ],
-  kayit: [
-    { t: "circle", cx: 12, cy: 12, r: 9 },
+  webKamerasi: [
+    { t: "circle", cx: 12, cy: 10, r: 7 },
+    { t: "circle", cx: 12, cy: 10, r: 3 },
+    { t: "path", d: "M7 22h10" },
+    { t: "path", d: "M12 17v5" },
+  ],
+  kameraCevir: [
+    { t: "path", d: "M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" },
+    { t: "path", d: "M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5" },
     { t: "circle", cx: 12, cy: 12, r: 3 },
+    { t: "path", d: "m18 22-3-3 3-3" },
+    { t: "path", d: "m6 2 3 3-3 3" },
+  ],
+  fener: [
+    { t: "path", d: "M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z" },
+    { t: "line", x1: 6, y1: 6, x2: 18, y2: 6 },
+    { t: "line", x1: 12, y1: 12, x2: 12, y2: 12.01 },
+  ],
+  mikrofon: [
+    { t: "path", d: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" },
+    { t: "path", d: "M19 10v2a7 7 0 0 1-14 0v-2" },
+    { t: "line", x1: 12, y1: 19, x2: 12, y2: 22 },
+  ],
+  mikrofonKapali: [
+    { t: "line", x1: 2, y1: 2, x2: 22, y2: 22 },
+    { t: "path", d: "M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" },
+    { t: "path", d: "M5 10v2a7 7 0 0 0 12 5" },
+    { t: "path", d: "M15 9.34V5a3 3 0 0 0-5.68-1.33" },
+    { t: "path", d: "M9 9v3a3 3 0 0 0 5.12 2.12" },
+    { t: "line", x1: 12, y1: 19, x2: 12, y2: 22 },
+  ],
+  kopyala: [
+    { t: "rect", x: 9, y: 9, width: 13, height: 13, rx: 2 },
+    { t: "path", d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" },
   ],
   guc: [
     { t: "path", d: "M12 2v10" },
@@ -122,26 +149,11 @@ export const ikonYollari = {
     { t: "path", d: "M12 9v4" },
     { t: "path", d: "M12 17h.01" },
   ],
-  yukle: [
-    { t: "path", d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" },
-    { t: "polyline", points: "17 8 12 3 7 8" },
-    { t: "line", x1: 12, y1: 3, x2: 12, y2: 15 },
-  ],
-  pano: [
-    { t: "rect", x: 8, y: 2, width: 8, height: 4, rx: 1 },
-    { t: "path", d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" },
-  ],
   tamEkran: [
     { t: "path", d: "M8 3H5a2 2 0 0 0-2 2v3" },
     { t: "path", d: "M21 8V5a2 2 0 0 0-2-2h-3" },
     { t: "path", d: "M3 16v3a2 2 0 0 0 2 2h3" },
     { t: "path", d: "M16 21h3a2 2 0 0 0 2-2v-3" },
-  ],
-  ekranKapat: [
-    { t: "path", d: "M9.88 9.88a3 3 0 1 0 4.24 4.24" },
-    { t: "path", d: "M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" },
-    { t: "path", d: "M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" },
-    { t: "line", x1: 2, y1: 2, x2: 22, y2: 22 },
   ],
   dahaFazla: [
     { t: "circle", cx: 12, cy: 5, r: 1.5 },

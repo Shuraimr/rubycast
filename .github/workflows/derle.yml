@@ -28,13 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # WebKitGTK and friends that Tauri links against; patchelf/file are needed by the AppImage bundler.
-      # Tauri'nin bağlandığı WebKitGTK vb.; patchelf/file AppImage paketleyicisi için gerekir.
+      # WebKitGTK and friends that Tauri links against; libclang-dev is needed by bindgen (v4l2-sys-mit);
+      # patchelf/file are needed by the AppImage bundler.
+      # Tauri'nin bağlandığı WebKitGTK vb.; libclang-dev bindgen (v4l2-sys-mit) için gerekir;
+      # patchelf/file AppImage paketleyicisi için gerekir.
       - name: Sistem kütüphaneleri
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libsoup-3.0-dev \
-            libssl-dev libdbus-1-dev patchelf file rpm
+            libssl-dev libdbus-1-dev libclang-dev patchelf file rpm
 
       - uses: actions/setup-node@v4
         with:

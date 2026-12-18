@@ -56,6 +56,7 @@ pub enum CihazDurumu {
     Yetkisiz,
     Ulasilamiyor,
     Yansitiliyor,
+    Kamerada,
 }
 
 /// One row of the device list (what the web view sees, camelCase). / Cihaz listesinin bir satırı (web görünümünün
@@ -253,6 +254,7 @@ fn birlestir(uyg: &Arc<Uygulama>, adb_listesi: &[AdbCihazi]) -> (Vec<Cihaz>, Vec
     let mut bilinenler = uyg.depo.bilinenler();
     let mut yansitilanlar = uyg.yansitma.etkinler();
     yansitilanlar.extend(uyg.akis.etkinler());
+    let kameralar = uyg.kamera.etkinler();
     let baglaniyor = kilitle(&t.baglaniyor).clone();
     let (baglanti_servisleri, eslestirme_servisleri) = {
         let m = kilitle(&t.mdns);
@@ -285,14 +287,18 @@ fn birlestir(uyg: &Arc<Uygulama>, adb_listesi: &[AdbCihazi]) -> (Vec<Cihaz>, Vec
             // offline / authorizing / connecting: adb is still working on it. / adb hâlâ uğraşıyor.
             _ => CihazDurumu::Baglaniyor,
         };
-        if durum == CihazDurumu::Hazir && yansitilanlar.contains(&kimlik) {
-            durum = CihazDurumu::Yansitiliyor;
+        if durum == CihazDurumu::Hazir {
+            if kameralar.contains(&kimlik) {
+                durum = CihazDurumu::Kamerada;
+            } else if yansitilanlar.contains(&kimlik) {
+                durum = CihazDurumu::Yansitiliyor;
+            }
         }
         let bilinen_ad = bilinenler.iter().find(|b| b.kimlik == kimlik).map(|b| b.ad.clone());
         let ad = c.model.clone().or(bilinen_ad.clone()).unwrap_or_else(|| kimlik.clone());
         let adres = if c.wifi { wifi_adresi(&c.seri, ip, &baglanti_servisleri) } else { None };
         let mut bilinen = c.wifi && bilinen_ad.is_some();
-        if c.wifi && matches!(durum, CihazDurumu::Hazir | CihazDurumu::Yansitiliyor) {
+        if c.wifi && matches!(durum, CihazDurumu::Hazir | CihazDurumu::Yansitiliyor | CihazDurumu::Kamerada) {
             // Only Wi-Fi phones become "known": a USB phone that is unplugged cannot be reached with a Connect button.
             // Yalnızca Wi-Fi telefonları "bilinen" olur: çıkarılmış bir USB telefonuna Bağlan düğmesiyle ulaşılamaz.
             uyg.depo.bilinen_guncelle(&kimlik, &ad, adres.as_deref());
@@ -388,7 +394,13 @@ fn birlestir(uyg: &Arc<Uygulama>, adb_listesi: &[AdbCihazi]) -> (Vec<Cihaz>, Vec
         if liste.iter().any(|x| x.kimlik == b.kimlik) {
             continue;
         }
-        let durum = if baglaniyor.contains(&b.kimlik) { CihazDurumu::Baglaniyor } else { CihazDurumu::Ulasilamiyor };
+        let durum = if kameralar.contains(&b.kimlik) {
+            CihazDurumu::Kamerada
+        } else if baglaniyor.contains(&b.kimlik) {
+            CihazDurumu::Baglaniyor
+        } else {
+            CihazDurumu::Ulasilamiyor
+        };
         liste.push(Cihaz {
             kimlik: b.kimlik.clone(),
             ad: b.ad.clone(),

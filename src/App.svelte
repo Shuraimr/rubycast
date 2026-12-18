@@ -1,8 +1,8 @@
 <script lang="ts">
   // Root rubycast application shell: coordinates Tauri events, device selection, anchored popovers,
-  // file drag-and-drop and keyboard navigation.
+  // screen mirroring / webcam mode state, and keyboard navigation.
   // rubycast kök uygulama kabuğu: Tauri olaylarını, cihaz seçimini, düğmeye bağlı kartları,
-  // dosya sürükle-bırakı ve klavye kısayollarını yönetir.
+  // ekran yansıtma / web kamerası durumlarını ve klavye kısayollarını yönetir.
   import { onMount } from "svelte";
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import {
@@ -14,27 +14,25 @@
     cihazBilgisiAl,
     cihazlariAl,
     cihazlariDinle,
-    dosyaBirakmaDinle,
-    dosyaGonder,
-    ekranGoruntusuAl,
     hataMetni,
-    kayitDurumuDinle,
+    kameraDurdur,
+    kameraDurumuAl,
+    kameraDurumuDinle,
+    kameraSurucuDenetle,
     profilAl,
     profilKaydet,
     qrDurumuDinle,
-    tusGonder,
     yansit,
     yansitmaBittiDinle,
-    yansitmaDurumuDinle,
     yansitmayiDurdur,
     type AkisDurumu,
     type AracDurumu,
     type Ayarlar,
     type Cihaz,
     type CihazBilgisi,
+    type KameraDurumu,
     type Profil,
     type QrDurumu,
-    type YansitmaDurumu,
   } from "./lib/api";
   import { tr } from "./lib/metin/tr";
   import UstCubuk from "./lib/ekranlar/UstCubuk.svelte";
@@ -54,19 +52,24 @@
     yenidenBaglan: true,
   };
 
-  const VARSAYILAN_PROFIL: Profil = {
-    maksBoyut: 1920,
-    fps: 60,
-    bitHizi: 8,
-    kodek: "h264",
-    ses: true,
-    ekraniKapat: true,
-    uyanikTut: true,
-    dokunuslar: false,
-    hepUstte: false,
-    kayit: false,
-    klavyeAyarlandi: false,
-  };
+  function varsayilanProfil(): Profil {
+    return {
+      mod: "ekran",
+      maksBoyut: 1920,
+      fps: 60,
+      ses: true,
+      ekraniKapat: true,
+      uyanikTut: true,
+      klavyeAyarlandi: false,
+      kamera: {
+        yon: "front",
+        boyut: "1280x720",
+        fps: 30,
+        mikrofon: true,
+        ekraniKapat: true,
+      },
+    };
+  }
 
   // Core data / Ana veriler
   let cihazlar = $state<Cihaz[]>([]);
@@ -77,20 +80,19 @@
   let yenileniyor = $state(false);
 
   // Selected device inspector state / Seçili cihaz panel durumu
-  let profil = $state<Profil>({ ...VARSAYILAN_PROFIL });
+  let profil = $state<Profil>(varsayilanProfil());
   let profilKimlik = $state<string | null>(null);
   let cihazBilgisi = $state<CihazBilgisi | null>(null);
   let bilgiYukleniyor = $state(false);
 
-  // Live mirroring telemetry per device ID / Cihaz kimliği başına canlı yansıtma bilgisi
-  let yansitmaDurumlari = $state<Record<string, YansitmaDurumu>>({});
-  // In-app mirror view state: which phone is currently shown full-body, stream status, and recording start times.
-  // Uygulama içi yansıtma durumu: şu an gövdede gösterilen telefon, akış durumu ve kayıt başlangıç zamanları.
+  // In-app mirror & webcam state / Uygulama içi yansıtma ve web kamerası durumları
   let gorunenYansitmaKimlik = $state<string | null>(null);
   let sonGorunenCihaz = $state<Cihaz | null>(null);
   let akisDurumlari = $state<Record<string, AkisDurumu>>({});
-  let kayitBaslangiclari = $state<Record<string, number>>({});
   let disYansitmalar = $state<Record<string, boolean>>({});
+  let kameraDurumlari = $state<Record<string, KameraDurumu>>({});
+  let kameraSurucuYolu = $state<string | null>(null);
+  let kameraSurucuDenetlendi = $state(false);
 
   // Popover state & anchor buttons / Kart durumları ve tetik düğmeleri
   let cihazEkleDugme = $state<HTMLButtonElement | null>(null);
@@ -108,8 +110,7 @@
 
   let ayarlarAcik = $state(false);
 
-  // Drag-over visual cue & toast / Sürükleme göstergesi ve bildirim
-  let dosyaSurukleniyor = $state(false);
+  // Toast notification / Bildirim
   let bildirim = $state<{ metin: string; tur: "bilgi" | "hata" } | null>(null);
   let bildirimZamanlayici: number | null = null;
 
@@ -176,12 +177,12 @@
     document.documentElement.dataset.tema = ayarlar.tema;
   });
 
-  // Load the selected device's saved profile whenever selection changes.
-  // Seçim değiştikçe seçili cihazın kayıtlı profilini yükle.
+  // Load the selected device's saved profile and any active webcam status whenever selection changes.
+  // Seçim değiştikçe seçili cihazın kayıtlı profilini ve varsa etkin kamera durumunu yükle.
   $effect(() => {
     const kimlik = seciliKimlik;
     if (!kimlik) {
-      profil = { ...VARSAYILAN_PROFIL };
+      profil = varsayilanProfil();
       profilKimlik = null;
       return;
     }
@@ -195,21 +196,28 @@
       })
       .catch(() => {
         if (!iptal) {
-          profil = { ...VARSAYILAN_PROFIL };
+          profil = varsayilanProfil();
           profilKimlik = kimlik;
         }
       });
+    kameraDurumuAl(kimlik)
+      .then((durum) => {
+        if (!iptal && durum) {
+          kameraDurumlari = { ...kameraDurumlari, [kimlik]: durum };
+        }
+      })
+      .catch(() => {});
     return () => {
       iptal = true;
     };
   });
 
-  // Fetch phone metadata (Android version, battery, screen size) when the selected phone is ready or mirroring.
-  // Seçili telefon hazır ya da yansıtılıyorken telefon bilgisini (Android sürümü, pil, ekran boyutu) çek.
+  // Fetch phone metadata (manufacturer, Android version) when the selected phone is connected.
+  // Seçili telefon bağlıyken telefon bilgisini (üretici, Android sürümü) çek.
   $effect(() => {
     const kimlik = seciliCihaz?.kimlik;
     const durum = seciliCihaz?.durum;
-    if (!kimlik || (durum !== "hazir" && durum !== "yansitiliyor")) {
+    if (!kimlik || (durum !== "hazir" && durum !== "yansitiliyor" && durum !== "kamerada")) {
       cihazBilgisi = null;
       bilgiYukleniyor = false;
       return;
@@ -262,24 +270,12 @@
     );
 
     ekle(
-      yansitmaDurumuDinle((durum) => {
-        yansitmaDurumlari = { ...yansitmaDurumlari, [durum.kimlik]: durum };
-      }),
-    );
-
-    ekle(
       yansitmaBittiDinle((sonuc) => {
-        const kopya = { ...yansitmaDurumlari };
-        delete kopya[sonuc.kimlik];
-        yansitmaDurumlari = kopya;
-
         const disKopya = { ...disYansitmalar };
         delete disKopya[sonuc.kimlik];
         disYansitmalar = disKopya;
 
-        if (sonuc.kayit) {
-          bildir(tr.bildirim.kayitKaydedildi(sonuc.kayit));
-        } else if (sonuc.kod !== null && sonuc.kod !== 0 && sonuc.hata) {
+        if (sonuc.kod !== null && sonuc.kod !== 0 && sonuc.hata) {
           bildir(tr.bildirim.yansitmaBittiHata(sonuc.hata), "hata");
         }
       }),
@@ -291,9 +287,6 @@
           const kopya = { ...akisDurumlari };
           delete kopya[durum.kimlik];
           akisDurumlari = kopya;
-          const kayitKopya = { ...kayitBaslangiclari };
-          delete kayitKopya[durum.kimlik];
-          kayitBaslangiclari = kayitKopya;
           if (gorunenYansitmaKimlik === durum.kimlik) {
             gorunenYansitmaKimlik = null;
           }
@@ -304,33 +297,24 @@
     );
 
     ekle(
-      kayitDurumuDinle((durum) => {
-        if (durum.etkin && durum.baslangicMs !== undefined) {
-          kayitBaslangiclari = { ...kayitBaslangiclari, [durum.kimlik]: durum.baslangicMs };
+      kameraDurumuDinle((durum) => {
+        if (durum.durum === "kapali") {
+          const kopya = { ...kameraDurumlari };
+          delete kopya[durum.kimlik];
+          kameraDurumlari = kopya;
           return;
         }
-        const kopya = { ...kayitBaslangiclari };
-        delete kopya[durum.kimlik];
-        kayitBaslangiclari = kopya;
-        if (durum.dosya) {
-          bildir(tr.bildirim.kayitKaydedildi(durum.dosya));
-        } else if (durum.hata) {
-          bildir(durum.hata, "hata");
+        if (durum.durum === "hata") {
+          const kopya = { ...kameraDurumlari };
+          delete kopya[durum.kimlik];
+          kameraDurumlari = kopya;
+          if (durum.hata) {
+            bildir(durum.hata, "hata");
+          }
+          return;
         }
+        kameraDurumlari = { ...kameraDurumlari, [durum.kimlik]: durum };
       }),
-    );
-
-    ekle(
-      dosyaBirakmaDinle(
-        (yollar) => {
-          dosyaSurukleniyor = false;
-          if (yollar.length === 0) return;
-          void birakilanDosyalariGonder(yollar);
-        },
-        (uzerinde) => {
-          dosyaSurukleniyor = uzerinde;
-        },
-      ),
     );
 
     // Initial state load / İlk durum yüklemesi
@@ -344,6 +328,15 @@
       cihazlariAl()
         .then(listeGuncelle)
         .catch(() => {}),
+      kameraSurucuDenetle()
+        .then((yol) => {
+          kameraSurucuYolu = yol;
+          kameraSurucuDenetlendi = true;
+        })
+        .catch(() => {
+          kameraSurucuYolu = null;
+          kameraSurucuDenetlendi = true;
+        }),
     ]);
 
     return () => {
@@ -359,9 +352,15 @@
     if (yenileniyor) return;
     yenileniyor = true;
     try {
-      const [liste, arac] = await Promise.all([cihazlariAl(), araclariDenetle()]);
+      const [liste, arac, surucu] = await Promise.all([
+        cihazlariAl(),
+        araclariDenetle(),
+        kameraSurucuDenetle(),
+      ]);
       listeGuncelle(liste);
       araclar = arac;
+      kameraSurucuYolu = surucu;
+      kameraSurucuDenetlendi = true;
     } catch (e) {
       bildir(hataMetni(e), "hata");
     } finally {
@@ -378,6 +377,13 @@
     } catch (e) {
       bildir(hataMetni(e), "hata");
     }
+  }
+
+  async function surucuDenetle(): Promise<string | null> {
+    const yol = await kameraSurucuDenetle();
+    kameraSurucuYolu = yol;
+    kameraSurucuDenetlendi = true;
+    return yol;
   }
 
   function cihazEkleAc(sekme: EkleSekmesi = "qr", tetik: HTMLElement | null = cihazEkleDugme) {
@@ -432,9 +438,11 @@
   }
 
   function yansitBaslat(kimlik: string) {
+    const hedef = cihazlar.find((c) => c.kimlik === kimlik);
+    if (hedef?.durum === "kamerada") return;
     tumKartlariKapat();
     seciliKimlik = kimlik;
-    sonGorunenCihaz = cihazlar.find((c) => c.kimlik === kimlik) ?? sonGorunenCihaz;
+    sonGorunenCihaz = hedef ?? sonGorunenCihaz;
     const kopya = { ...akisDurumlari };
     delete kopya[kimlik];
     akisDurumlari = kopya;
@@ -473,59 +481,20 @@
     }
   }
 
+  async function kamerayiDurdur(kimlik: string) {
+    try {
+      await kameraDurdur(kimlik);
+    } catch (e) {
+      bildir(hataMetni(e), "hata");
+    }
+  }
+
   async function cihazaBaglan(kimlik: string) {
     try {
       await baglan(kimlik);
       bildir(tr.bildirim.baglandi);
     } catch (e) {
       bildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function tusBas(kod: number) {
-    if (!seciliKimlik) return;
-    try {
-      await tusGonder(seciliKimlik, kod);
-    } catch (e) {
-      bildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function ekranGoruntusu() {
-    if (!seciliKimlik) return;
-    try {
-      const yol = await ekranGoruntusuAl(seciliKimlik);
-      bildir(tr.bildirim.ekranGoruntusuAlindi(yol));
-    } catch (e) {
-      bildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function dosyaAktar(yol: string): Promise<boolean> {
-    const hedefCihaz = gorunenYansitmaCihaz ?? seciliCihaz;
-    if (!hedefCihaz || (hedefCihaz.durum !== "hazir" && hedefCihaz.durum !== "yansitiliyor")) {
-      bildir(tr.bildirim.surukleBirakHazirDegil, "hata");
-      return false;
-    }
-    try {
-      await dosyaGonder(hedefCihaz.kimlik, yol);
-      const dosyaAdi = yol.split(/[/\\]/).pop() || yol;
-      bildir(tr.bildirim.dosyaGonderildi(dosyaAdi));
-      return true;
-    } catch (e) {
-      bildir(hataMetni(e), "hata");
-      return false;
-    }
-  }
-
-  async function birakilanDosyalariGonder(yollar: string[]) {
-    const hedefCihaz = gorunenYansitmaCihaz ?? seciliCihaz;
-    if (!hedefCihaz || (hedefCihaz.durum !== "hazir" && hedefCihaz.durum !== "yansitiliyor")) {
-      bildir(tr.bildirim.surukleBirakHazirDegil, "hata");
-      return;
-    }
-    for (const yol of yollar) {
-      await dosyaAktar(yol);
     }
   }
 
@@ -540,8 +509,8 @@
   }
 
   // --- Global keyboard shortcuts / Genel klavye kısayolları ---
-  // Ctrl+N = Add device, ArrowUp/ArrowDown = navigate list, Enter = mirror selected ready phone.
-  // Ctrl+N = Cihaz ekle, ↑/↓ = listede gez, Enter = seçili hazır telefonu yansıt.
+  // Ctrl+N = Add device, ArrowUp/ArrowDown = navigate list, Enter = mirror selected ready phone in screen mode.
+  // Ctrl+N = Cihaz ekle, ↑/↓ = listede gez, Enter = ekran kipindeki seçili hazır telefonu yansıt.
   function klavye(olay: KeyboardEvent) {
     // While the in-app mirror view is open, keyboard events belong exclusively to YansitmaGorunumu.
     // Uygulama içi yansıtma görünümü açıkken klavye olayları yalnızca YansitmaGorunumu'na aittir.
@@ -577,7 +546,7 @@
       // Do not hijack Enter when focus is explicitly on a button (let the button run its own click).
       // Odak bir düğmenin üzerindeyken Enter'ı çalma (düğme kendi tıklamasını çalıştırsın).
       if (hedef?.tagName === "BUTTON") return;
-      if (seciliCihaz?.durum === "hazir") {
+      if (seciliCihaz?.durum === "hazir" && profil.mod === "ekran") {
         olay.preventDefault();
         yansitBaslat(seciliCihaz.kimlik);
       }
@@ -587,19 +556,17 @@
 
 <svelte:window onkeydown={klavye} />
 
-<div class="kabuk" class:surukleniyor={dosyaSurukleniyor}>
+<div class="kabuk">
   {#if gorunenYansitmaCihaz}
     <YansitmaGorunumu
       cihaz={gorunenYansitmaCihaz}
       {profil}
       profilHazir={profilKimlik === gorunenYansitmaCihaz.kimlik}
       akisDurumu={akisDurumlari[gorunenYansitmaCihaz.kimlik] ?? null}
-      kayitBaslangici={kayitBaslangiclari[gorunenYansitmaCihaz.kimlik] ?? null}
       ondurdur={() => yansitDurdur(gorunenYansitmaCihaz.kimlik)}
       ongeriDon={() => (gorunenYansitmaKimlik = null)}
       onprofilDegis={profilGuncelle}
       onbildir={bildir}
-      ondosyaGonder={dosyaAktar}
       ondisPencereAc={() => disPencereAc(gorunenYansitmaCihaz.kimlik)}
     />
   {:else}
@@ -633,6 +600,7 @@
           onyansit={yansitBaslat}
           ongoruntuAc={goruntuyuAc}
           ondurdur={yansitDurdur}
+          onkameraDurdur={kamerayiDurdur}
           oneslestir={eslestirmeAc}
           onbaglan={cihazaBaglan}
         />
@@ -643,16 +611,16 @@
             bilgi={cihazBilgisi}
             {bilgiYukleniyor}
             {profil}
-            yansitmaDurumu={yansitmaDurumlari[seciliCihaz.kimlik] ?? null}
+            kameraDurumu={kameraDurumlari[seciliCihaz.kimlik] ?? null}
+            {kameraSurucuYolu}
+            {kameraSurucuDenetlendi}
             onprofilDegis={profilGuncelle}
             onyansit={() => yansitBaslat(seciliCihaz.kimlik)}
             ongoruntuAc={() => goruntuyuAc(seciliCihaz.kimlik)}
-            ondurdur={() => yansitDurdur(seciliCihaz.kimlik)}
             oneslestir={(tetik) => eslestirmeAc(seciliCihaz, tetik)}
             onbaglan={() => cihazaBaglan(seciliCihaz.kimlik)}
-            ontus={tusBas}
-            onekranGoruntusu={ekranGoruntusu}
-            ondosyaGonder={dosyaAktar}
+            onkameraSurucuDenetle={surucuDenetle}
+            onbildir={bildir}
           />
         {/if}
       </main>
@@ -699,16 +667,6 @@
     background: var(--m3-surface);
     color: var(--m3-on-surface);
     position: relative;
-  }
-
-  .kabuk.surukleniyor::after {
-    content: "";
-    position: fixed;
-    inset: 8px;
-    border-radius: var(--sekil-l);
-    border: 2px dashed var(--m3-primary);
-    pointer-events: none;
-    z-index: 90;
   }
 
   .govde {

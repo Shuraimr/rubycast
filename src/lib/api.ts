@@ -8,7 +8,6 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { tr } from "./metin/tr";
 
 export type Baglanti = "wifi" | "usb";
@@ -20,7 +19,8 @@ export type CihazDurumu =
   | "baglaniyor"
   | "yetkisiz"
   | "ulasilamiyor"
-  | "yansitiliyor";
+  | "yansitiliyor"
+  | "kamerada";
 
 export interface Cihaz {
   kimlik: string;
@@ -54,20 +54,26 @@ export interface Ayarlar {
   yenidenBaglan: boolean;
 }
 
-export type Kodek = "h264" | "h265" | "av1";
+export type CihazModu = "ekran" | "kamera";
+export type KameraYonu = "front" | "back";
+
+export interface KameraAyar {
+  yon: KameraYonu;
+  boyut: string;
+  fps: number;
+  mikrofon: boolean;
+  ekraniKapat: boolean;
+}
 
 export interface Profil {
+  mod: CihazModu;
   maksBoyut: number;
   fps: number;
-  bitHizi: number;
-  kodek: Kodek;
   ses: boolean;
   ekraniKapat: boolean;
   uyanikTut: boolean;
-  dokunuslar: boolean;
-  hepUstte: boolean;
-  kayit: boolean;
   klavyeAyarlandi: boolean;
+  kamera: KameraAyar;
 }
 
 export interface QrYaniti {
@@ -85,17 +91,10 @@ export interface QrDurumu {
   kimlik?: string;
 }
 
-export interface YansitmaDurumu {
-  kimlik: string;
-  fps?: number;
-  yenidenDeneme?: number;
-}
-
 export interface YansitmaBitti {
   kimlik: string;
   kod: number | null;
   hata: string | null;
-  kayit: string | null;
 }
 
 export type AkisAsamasi = "baglaniyor" | "bagli" | "yenidenBaglaniyor" | "koptu" | "bitti";
@@ -110,18 +109,24 @@ export interface AkisDurumu {
 
 export interface AkisOzet {
   etkin: boolean;
-  ekranKapali: boolean;
-  kayitBaslangici?: number;
   genislik?: number;
   yukseklik?: number;
 }
 
-export interface KayitDurumu {
+export type KameraAsamasi = "basliyor" | "acik" | "koptu" | "kapali" | "hata";
+
+export interface KameraDurumu {
   kimlik: string;
-  etkin: boolean;
-  baslangicMs?: number;
-  dosya?: string;
+  durum: KameraAsamasi;
+  deneme?: number;
+  maksDeneme?: number;
+  ozet: string;
   hata?: string;
+  onizlemeYok: boolean;
+  yon: KameraYonu;
+  fener: boolean;
+  mikrofon: boolean;
+  yakinlastirma: number;
 }
 
 export interface AracBilgisi {
@@ -202,24 +207,30 @@ export const geriVeyaEkranAc = (kimlik: string, eylem: number) =>
   invoke<void>("geri_veya_ekran_ac", { kimlik, eylem });
 export const klavyeRaporuGonder = (kimlik: string, rapor: number[]) =>
   invoke<void>("klavye_raporu_gonder", { kimlik, rapor });
-export const ekranDondur = (kimlik: string) => invoke<void>("ekran_dondur", { kimlik });
-export const ekranGucuAyarla = (kimlik: string, acik: boolean) =>
-  invoke<void>("ekran_gucu_ayarla", { kimlik, acik });
-export const panoYapistir = (kimlik: string, metin: string) =>
-  invoke<void>("pano_yapistir", { kimlik, metin });
-export const panoOku = () => invoke<string>("pano_oku");
-export const dokunuslariAyarla = (kimlik: string, acik: boolean) =>
-  invoke<void>("dokunuslari_ayarla", { kimlik, acik });
-export const kayitBaslat = (kimlik: string) => invoke<number>("kayit_baslat", { kimlik });
-export const kayitDurdur = (kimlik: string) => invoke<void>("kayit_durdur", { kimlik });
 export const tamEkranAyarla = (acik: boolean) => invoke<void>("tam_ekran_ayarla", { acik });
 export const yansit = (kimlik: string) => invoke<void>("yansit", { kimlik });
 export const yansitmayiDurdur = (kimlik: string) => invoke<void>("yansitmayi_durdur", { kimlik });
-export const tusGonder = (kimlik: string, kod: number) => invoke<void>("tus_gonder", { kimlik, kod });
 export const ekranGoruntusuAl = (kimlik: string) => invoke<string>("ekran_goruntusu", { kimlik });
-export const dosyaGonder = (kimlik: string, yol: string) => invoke<void>("dosya_gonder", { kimlik, yol });
 export const klavyeAyariAc = (kimlik: string) => invoke<void>("klavye_ayari_ac", { kimlik });
 export const araclariDenetle = () => invoke<AracDurumu>("araclari_denetle");
+
+// Webcam mode commands / Kamera kipi komutları
+export const kameraSurucuDenetle = () => invoke<string | null>("kamera_surucu_denetle");
+export const kameraBaslat = (kimlik: string, ayar: KameraAyar, kanal: Channel<ArrayBuffer>) =>
+  invoke<void>("kamera_baslat", { kimlik, ayar, kanal });
+export const kameraDurdur = (kimlik: string) => invoke<void>("kamera_durdur", { kimlik });
+export const kameraDurumuAl = (kimlik: string) => invoke<KameraDurumu | null>("kamera_durumu_al", { kimlik });
+export const kameraOnizlemeBagla = (kimlik: string, kanal: Channel<ArrayBuffer>) =>
+  invoke<void>("kamera_onizleme_bagla", { kimlik, kanal });
+export const kameraOnizlemeAyir = (kimlik: string) => invoke<void>("kamera_onizleme_ayir", { kimlik });
+export const kameraCevir = (kimlik: string) => invoke<void>("kamera_cevir", { kimlik });
+export const kameraFenerAyarla = (kimlik: string, acik: boolean) =>
+  invoke<void>("kamera_fener_ayarla", { kimlik, acik });
+export const kameraMikrofonAyarla = (kimlik: string, acik: boolean) =>
+  invoke<void>("kamera_mikrofon_ayarla", { kimlik, acik });
+export const kameraYakinlastir = (kimlik: string, oran: number) =>
+  invoke<void>("kamera_yakinlastir", { kimlik, oran });
+
 export { Channel };
 
 // --- Events / Olaylar ---
@@ -230,33 +241,11 @@ export const cihazlariDinle = (isleyici: (liste: Cihaz[]) => void): Promise<Unli
 export const qrDurumuDinle = (isleyici: (durum: QrDurumu) => void): Promise<UnlistenFn> =>
   listen<QrDurumu>("qr-durum", (olay) => isleyici(olay.payload));
 
-export const yansitmaDurumuDinle = (isleyici: (durum: YansitmaDurumu) => void): Promise<UnlistenFn> =>
-  listen<YansitmaDurumu>("yansitma-durum", (olay) => isleyici(olay.payload));
-
 export const yansitmaBittiDinle = (isleyici: (sonuc: YansitmaBitti) => void): Promise<UnlistenFn> =>
   listen<YansitmaBitti>("yansitma-bitti", (olay) => isleyici(olay.payload));
 
 export const akisDurumuDinle = (isleyici: (durum: AkisDurumu) => void): Promise<UnlistenFn> =>
   listen<AkisDurumu>("akis-durum", (olay) => isleyici(olay.payload));
 
-export const kayitDurumuDinle = (isleyici: (durum: KayitDurumu) => void): Promise<UnlistenFn> =>
-  listen<KayitDurumu>("kayit-durum", (olay) => isleyici(olay.payload));
-
-/**
- * Listens for OS files dragged and dropped onto the Tauri window (returns real filesystem paths).
- * Tauri penceresine sürüklenip bırakılan dosyaları dinler (gerçek dosya sistemi yollarını verir).
- */
-export const dosyaBirakmaDinle = (
-  onDrop: (yollar: string[]) => void,
-  onHover?: (uzerinde: boolean) => void,
-): Promise<UnlistenFn> =>
-  getCurrentWebview().onDragDropEvent((olay) => {
-    if (olay.payload.type === "over" || olay.payload.type === "enter") {
-      onHover?.(true);
-    } else if (olay.payload.type === "leave") {
-      onHover?.(false);
-    } else if (olay.payload.type === "drop") {
-      onHover?.(false);
-      onDrop(olay.payload.paths);
-    }
-  });
+export const kameraDurumuDinle = (isleyici: (durum: KameraDurumu) => void): Promise<UnlistenFn> =>
+  listen<KameraDurumu>("kamera-durumu", (olay) => isleyici(olay.payload));

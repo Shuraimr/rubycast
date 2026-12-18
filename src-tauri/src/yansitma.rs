@@ -25,7 +25,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch};
 
-use crate::adb::{self, Adb};
+use crate::adb::Adb;
 use crate::depo::Profil;
 use crate::tarama::CihazDurumu;
 use crate::{kilitle, Hata, Uygulama};
@@ -91,8 +91,6 @@ struct YansitmaBitti {
     kod: Option<i32>,
     /// The last error line scrcpy printed. / scrcpy'nin yazdığı son hata satırı.
     hata: Option<String>,
-    /// The recording file, if recording was on. / Kayıt açıksa kayıt dosyası.
-    kayit: Option<String>,
 }
 
 /// Everything one mirroring session needs. / Bir yansıtma oturumunun ihtiyaç duyduğu her şey.
@@ -106,21 +104,6 @@ struct Oturum {
     /// Window height in logical pixels, from the monitor rubycast is on; None = let scrcpy decide.
     /// Mantıksal piksel cinsinden pencere yüksekliği, rubycast'in durduğu ekrandan; None = scrcpy karar versin.
     pencere_yuksekligi: Option<u32>,
-}
-
-/// Payload of the `"kayit-durum"` event emitted when a companion recording starts or finishes.
-/// Eşlik eden kayıt başladığında veya bittiğinde gönderilen `"kayit-durum"` olayının yükü.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct KayitDurumu {
-    pub kimlik: String,
-    pub etkin: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub baslangic_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dosya: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hata: Option<String>,
 }
 
 /// Stop handle for a companion audio-only scrcpy process (`--no-video --no-window --no-control`).
@@ -177,127 +160,13 @@ pub fn ses_baslat(seri: String, adb: Adb, scrcpy: PathBuf) -> YardimciSurec {
     YardimciSurec { durdur: durdur_tx }
 }
 
-/// Stop handle for a companion headless recording process (`--no-window --no-playback --no-control --record`).
-/// Eşlik eden penceresiz kayıt sürecinin (`--no-window --no-playback --no-control --record`) durdurma tutamacı.
-pub struct KayitTutamaci {
-    pub baslangic_ms: u64,
-    durdur: watch::Sender<bool>,
-}
-
-impl KayitTutamaci {
-    pub fn durdur(&self) {
-        let _ = self.durdur.send(true);
-    }
-
-    /// True once the recording background task has exited. / Kayıt arka plan görevi bittiğinde true.
-    pub fn bitti_mi(&self) -> bool {
-        self.durdur.is_closed()
-    }
-}
-
-/// Starts a headless scrcpy recorder writing to `~/Videolar/rubycast/rubycast-<phone time>.mp4`.
-/// Stops gracefully via `SIGINT` so FFmpeg flushes the MP4 moov atom instead of leaving a corrupt file.
-/// `~/Videolar/rubycast/rubycast-<telefon saati>.mp4` yoluna yazan penceresiz bir scrcpy kaydı başlatır.
-/// Bozuk dosya kalmaması için FFmpeg'in MP4 sonbilgisini yazabilmesi adına `SIGINT` ile temizce durdurulur.
-pub async fn kayit_baslat(
-    app: AppHandle,
-    kimlik: String,
-    seri: String,
-    adb: Adb,
-    scrcpy: PathBuf,
-) -> Result<KayitTutamaci, Hata> {
-    let klasor = adb::video_klasoru();
-    std::fs::create_dir_all(&klasor).map_err(|e| Hata::Dosya(e.to_string()))?;
-    let damga = adb.zaman_damgasi(&seri).await;
-    let dosya = adb::bos_dosya_adi(&klasor, &format!("rubycast-{damga}"), "mp4");
-    let dosya_str = dosya.to_string_lossy().into_owned();
-
-    let mut cocuk = Command::new(&scrcpy)
-        .args(["-s", &seri, "--no-window", "--no-playback", "--no-control", "--record", &dosya_str])
-        .env("ADB", adb.yol())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Hata::ScrcpyYok } else { Hata::Scrcpy(e.to_string()) })?;
-
-    let baslangic_ms = crate::depo::simdi_ms();
-    let (durdur_tx, mut durdur_rx) = watch::channel(false);
-    let _ = app.emit(
-        "kayit-durum",
-        KayitDurumu {
-            kimlik: kimlik.clone(),
-            etkin: true,
-            baslangic_ms: Some(baslangic_ms),
-            dosya: None,
-            hata: None,
-        },
-    );
-
-    tauri::async_runtime::spawn(async move {
-        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        if let Some(akis) = cocuk.stdout.take() {
-            satirlari_aktar(akis, tx.clone());
-        }
-        if let Some(akis) = cocuk.stderr.take() {
-            satirlari_aktar(akis, tx.clone());
-        }
-        drop(tx);
-
-        let mut son_hata: Option<String> = None;
-        let mut akis_acik = true;
-        let durduruldu = loop {
-            tokio::select! {
-                satir = rx.recv(), if akis_acik => match satir {
-                    Some(s) => {
-                        let s = s.trim();
-                        if let Some(h) = s.strip_prefix("ERROR:") {
-                            son_hata = Some(h.trim().to_string());
-                        }
-                        if !s.is_empty() {
-                            eprintln!("[kayit] {s}");
-                        }
-                    }
-                    None => akis_acik = false,
-                },
-                _ = cocuk.wait() => break false,
-                _ = durdur_rx.changed() => {
-                    // Send SIGINT so scrcpy finalizes the MP4 container cleanly; fall back to SIGKILL after 3 s.
-                    // scrcpy'nin MP4 kabını temizce kapatması için SIGINT gönder; 3 sn içinde çıkmazsa SIGKILL.
-                    if let Some(pid) = cocuk.id() {
-                        let _ = Command::new("kill")
-                            .args(["-INT", &pid.to_string()])
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .status()
-                            .await;
-                    }
-                    if tokio::time::timeout(Duration::from_secs(3), cocuk.wait()).await.is_err() {
-                        let _ = cocuk.kill().await;
-                        let _ = cocuk.wait().await;
-                    }
-                    break true;
-                }
-            }
-        };
-
-        let kaydedilen = dosya.is_file().then(|| dosya.display().to_string());
-        let hata = if durduruldu || kaydedilen.is_some() { None } else { son_hata };
-        let _ = app.emit(
-            "kayit-durum",
-            KayitDurumu { kimlik, etkin: false, baslangic_ms: None, dosya: kaydedilen, hata },
-        );
-    });
-
-    Ok(KayitTutamaci { baslangic_ms, durdur: durdur_tx })
-}
-
-/// Starts mirroring a ready phone in an external scrcpy window (fallback option).
-/// Hazır bir telefonu dış scrcpy penceresinde yansıtmaya başlar (yedek seçenek).
+/// Starts mirroring a ready phone in an external scrcpy window (decoder error fallback).
+/// Hazır bir telefonu dış scrcpy penceresinde yansıtmaya başlar (çözücü hatası yedeği).
 pub fn baslat(app: AppHandle, uyg: Arc<Uygulama>, kimlik: String) -> Result<(), Hata> {
     let cihaz = uyg.tarama.cihaz(&kimlik).ok_or(Hata::CihazYok)?;
+    if cihaz.durum == CihazDurumu::Kamerada {
+        return Err(Hata::Kamerada);
+    }
     // If the embedded stream was running, stop it first so we can hand off cleanly to the external window.
     // Uygulama içi akış sürüyorsa önce onu durdur ki dış pencereye temizce geçilebilsin.
     uyg.akis.durdur(&kimlik);
@@ -329,13 +198,9 @@ pub fn baslat(app: AppHandle, uyg: Arc<Uygulama>, kimlik: String) -> Result<(), 
 /// Bir oturumun ömrü: scrcpy'yi çalıştır, bağlantı koparsa yeniden başlat, bitişi bildir.
 async fn calis(app: AppHandle, uyg: Arc<Uygulama>, o: Oturum, mut durdur: watch::Receiver<bool>) {
     let mut deneme: u32 = 0;
-    // Set at the top of every round; `loop` runs at least once, so it is always set after it.
-    // Her turun başında atanır; `loop` en az bir kez döner, bu yüzden sonrasında hep atanmıştır.
-    let mut kayit: Option<PathBuf>;
     let (kod, hata) = loop {
-        kayit = if o.profil.kayit { Some(kayit_yolu(&o).await) } else { None };
         let baslangic = Instant::now();
-        let (kod, hata, durduruldu) = match bir_kez_calistir(&app, &o, kayit.as_ref(), &mut durdur).await {
+        let (kod, hata, durduruldu) = match bir_kez_calistir(&app, &o, &mut durdur).await {
             Ok(sonuc) => sonuc,
             Err(e) => break (None, Some(e.to_string())),
         };
@@ -366,7 +231,7 @@ async fn calis(app: AppHandle, uyg: Arc<Uygulama>, o: Oturum, mut durdur: watch:
     };
 
     kilitle(&uyg.yansitma.oturumlar).remove(&o.kimlik);
-    let bitti = YansitmaBitti { kimlik: o.kimlik.clone(), kod, hata, kayit: kayit.map(|y| y.display().to_string()) };
+    let bitti = YansitmaBitti { kimlik: o.kimlik.clone(), kod, hata };
     let _ = app.emit("yansitma-bitti", bitti);
     uyg.tarama.uyandir();
 }
@@ -376,11 +241,10 @@ async fn calis(app: AppHandle, uyg: Arc<Uygulama>, o: Oturum, mut durdur: watch:
 async fn bir_kez_calistir(
     app: &AppHandle,
     o: &Oturum,
-    kayit: Option<&PathBuf>,
     durdur: &mut watch::Receiver<bool>,
 ) -> Result<(Option<i32>, Option<String>, bool), Hata> {
     let mut cocuk = Command::new(&o.scrcpy)
-        .args(argumanlar(o, kayit))
+        .args(argumanlar(o))
         .env("ADB", o.adb.yol())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -487,7 +351,7 @@ fn pencere_yuksekligi(app: &AppHandle) -> Option<u32> {
 
 /// scrcpy's arguments from the phone's profile (an argument array, never a shell line).
 /// Telefonun profilinden scrcpy argümanları (bir argüman dizisi, asla bir kabuk satırı değil).
-fn argumanlar(o: &Oturum, kayit: Option<&PathBuf>) -> Vec<String> {
+fn argumanlar(o: &Oturum) -> Vec<String> {
     let p = &o.profil;
     let mut a: Vec<String> = vec!["-s".into(), o.seri.clone(), "--window-title".into(), format!("{} · rubycast", o.ad)];
     if p.maks_boyut > 0 {
@@ -497,9 +361,9 @@ fn argumanlar(o: &Oturum, kayit: Option<&PathBuf>) -> Vec<String> {
         "--max-fps".into(),
         p.fps.to_string(),
         "--video-bit-rate".into(),
-        format!("{}M", p.bit_hizi),
+        format!("{}M", p.otomatik_bit_hizi_mbps()),
         "--video-codec".into(),
-        p.kodek.arguman().into(),
+        "h264".into(),
     ]);
     if let Some(y) = o.pencere_yuksekligi {
         a.extend(["--window-height".into(), y.to_string()]);
@@ -515,25 +379,10 @@ fn argumanlar(o: &Oturum, kayit: Option<&PathBuf>) -> Vec<String> {
         (!p.ses, "--no-audio"),
         (p.ekrani_kapat, "--turn-screen-off"),
         (p.uyanik_tut, "--stay-awake"),
-        (p.dokunuslar, "--show-touches"),
-        (p.hep_ustte, "--always-on-top"),
     ];
     a.extend(bayraklar.iter().filter(|(acik, _)| *acik).map(|(_, bayrak)| bayrak.to_string()));
-    if let Some(yol) = kayit {
-        a.extend(["--record".into(), yol.to_string_lossy().into_owned()]);
-    }
     a.push("--print-fps".into());
     a
-}
-
-/// XDG Videos/rubycast/rubycast-<phone time>.mp4 / XDG Videos/rubycast/rubycast-<telefon saati>.mp4
-async fn kayit_yolu(o: &Oturum) -> PathBuf {
-    let klasor = adb::video_klasoru();
-    if let Err(e) = std::fs::create_dir_all(&klasor) {
-        eprintln!("[yansitma] {} oluşturulamadı: {e}", klasor.display());
-    }
-    let damga = o.adb.zaman_damgasi(&o.seri).await;
-    adb::bos_dosya_adi(&klasor, &format!("rubycast-{damga}"), "mp4")
 }
 
 #[cfg(test)]

@@ -56,20 +56,26 @@ export const tr = {
     yetkisiz: "İzin bekliyor",
     ulasilamiyor: "Ulaşılamıyor",
     yansitiliyor: "Yansıtılıyor",
+    kamerada: "Kamerada",
   },
 
   eylem: {
     yansit: "Yansıt",
-    goruntuyuAc: "Görüntüyü aç",
-    yansitmayiDurdur: "Yansıtmayı durdur",
+    goruntuyeDon: "Görüntüye dön",
+    kamerayiDurdur: "Kamerayı durdur",
     durdur: "Durdur",
     eslestir: "Eşleştir",
     baglan: "Bağlan",
     vazgec: "Vazgeç",
     kapat: "Kapat",
-    gonder: "Gönder",
     dahaFazla: "Diğer işlemler",
     ayrintilar: "Ayrıntıları göster",
+  },
+
+  mod: {
+    secimEtiket: "Kullanım kipi",
+    ekran: "Ekranı yansıt",
+    kamera: "Kamera olarak kullan",
   },
 
   listeAlt: {
@@ -79,9 +85,6 @@ export const tr = {
 
   panel: {
     androidSurum: (surum: string) => `Android ${surum}`,
-    pil: (seviye: number) => `Pil %${seviye}`,
-    sarjOluyor: "şarj oluyor",
-    sarjOlmuyor: "şarj olmuyor",
     bilgiYukleniyor: "Telefon bilgisi okunuyor…",
     yetkisizNotu: "Telefondaki “USB / Kablosuz hata ayıklamaya izin ver” uyarısını onayla.",
     eslesmemisNotu: "Bu telefon henüz bu bilgisayarla eşleşmedi. Önce eşleştir.",
@@ -91,37 +94,11 @@ export const tr = {
     onerilen: (deger: number) => `${deger} (önerilen)`,
     sinirsiz: "Sınırsız",
     kareHizi: "Kare hızı",
-    bitHizi: "Bit hızı",
-    bitHiziDeger: (deger: number) => `${deger} Mbit/s`,
-    kodek: "Kodek",
     davranis: "Davranış",
     sesiAktar: "Sesi aktar",
     ekraniKapat: "Telefon ekranını kapat",
     uyanikTut: "Uyanık tut",
-    dokunuslariGoster: "Dokunuşları göster",
-    hepUstte: "Pencere hep üstte",
-    kaydet: "Kaydet",
-    enterIpucu: "Enter ile de başlar · ayarlar bu cihaz için saklanır",
     canliFps: (fps: number) => `${fps} fps`,
-    yenidenBaglaniyor: (deneme: number) => `Bağlantı koptu · yeniden deneniyor (${deneme}/5)`,
-    araclarBaslik: "Kontrol araçları",
-    araclar: {
-      geri: "Geri",
-      ana: "Ana ekran",
-      son: "Son uygulamalar",
-      sesArti: "Sesi artır",
-      sesEksi: "Sesi azalt",
-      guc: "Güç / Ekran",
-      ekranGoruntusu: "Ekran görüntüsü",
-      dosyaGonder: "Dosya gönder",
-    },
-    dosyaGonderKart: {
-      baslik: "Dosya gönder",
-      aciklama: "Bir dosyayı bu pencereye sürükleyip bırak ya da tam yolunu aşağıya yaz. Dosya telefonun /sdcard/Download klasörüne gider.",
-      yolEtiket: "Dosya yolu",
-      yolYerTutucu: "/home/kullanici/dosya.pdf",
-      surukleBilgi: "Pencereye dosya bırakarak gönder",
-    },
     klavye: {
       baslik: "Türkçe harfler için klavye düzenini seç",
       aciklama:
@@ -130,6 +107,60 @@ export const tr = {
       ayarladim: "Ayarladım",
       ayarSatiri: "Türkçe klavye ayarı",
       yenidenGoster: "Yeniden göster",
+    },
+  },
+
+  kamera: {
+    baslat: "Kamerayı başlat",
+    durdur: "Kamerayı durdur",
+    aciklama:
+      'Başlatınca bilgisayarda "rubycast" adında bir kamera ve "rubycast mikrofon" adında bir mikrofon belirir. Zoom, Discord, OBS ya da tarayıcıda bunları seç.',
+    bolumKamera: "Kamera",
+    hangiKamera: "Hangi kamera",
+    yonOn: "Ön",
+    yonArka: "Arka",
+    cozunurluk: "Çözünürlük",
+    cozunurlukOnerilen: "1280×720 (önerilen)",
+    kareHizi: "Kare hızı",
+    bolumSes: "Ses",
+    telefonMikrofonu: "Telefon mikrofonu",
+    ekraniKapat: "Telefon ekranını kapat",
+    canliEtiket: (ozet: string) => `Canlı · ${ozet}`,
+    baslatiliyor: "Kamera başlatılıyor…",
+    onizlemeBekleniyor: "Önizleme bekleniyor…",
+    onizlemeYok: "Önizleme yok · kamera yine de çalışıyor",
+    baglantiKoptu: "Bağlantı koptu",
+    yenidenBaglaniyor: (deneme: number, maks: number) =>
+      `Yeniden bağlanılıyor (${deneme}/${maks}) · görüşmeye son kare gidiyor`,
+    cevir: "Kamerayı çevir",
+    fenerAc: "Feneri aç",
+    fenerKapat: "Feneri kapat",
+    mikrofonSustur: "Mikrofonu sustur",
+    mikrofonAc: "Mikrofonu aç",
+    yakinlastirma: "Yakınlaştırma",
+    ipucu: "Görüntülü görüşmede kamera: rubycast · mikrofon: rubycast mikrofon",
+    onizlemeEtiketi: (ad: string) => `${ad} kamera önizlemesi`,
+    androidEski: {
+      baslik: "Bu telefon kamera olarak kullanılamıyor",
+      aciklama: (surum: string) =>
+        `Telefon kamerası bilgisayara Android 12 ve üstünde aktarılabiliyor; bu telefon Android ${surum}. Eski telefonlar için yardımcı bir uygulama planlanıyor. Ekranı yansıtma bu telefonda da çalışır.`,
+    },
+    surucuEksik: {
+      baslik: "Önce sanal kamera sürücüsü gerekiyor",
+      aciklama:
+        "Linux’ta programların telefonu kamera olarak görmesi için v4l2loopback çekirdek modülü kurulmalı. Bir kez yapılır; RPM Fusion deposu açık olmalı.",
+      komutlar: `sudo dnf install akmod-v4l2loopback
+echo 'options v4l2loopback video_nr=10 \\
+  card_label="rubycast" exclusive_caps=1' \\
+  | sudo tee /etc/modprobe.d/rubycast.conf
+echo v4l2loopback | sudo tee \\
+  /etc/modules-load.d/rubycast.conf
+sudo modprobe v4l2loopback`,
+      kopyala: "Komutları kopyala",
+      kopyalandi: "Komutlar panoya kopyalandı",
+      yenidenDenetle: "Yeniden denetle",
+      surucuBulundu: "Sanal kamera sürücüsü hazır",
+      surucuHalaYok: "Sanal kamera sürücüsü henüz bulunamadı",
     },
   },
 
@@ -148,7 +179,6 @@ export const tr = {
     tamEkranIpucu: "Çıkmak için Esc ya da F11 · araçlar sağ kenarda",
     canvasEtiketi: (ad: string) => `${ad} ekranı`,
     aracSeridiEtiketi: "Yansıtma araçları",
-    kayitSuruyor: (sure: string) => `Kayıt sürüyor · ${sure}`,
     araclar: {
       geri: "Geri",
       ana: "Ana ekran",
@@ -156,28 +186,12 @@ export const tr = {
       sesArti: "Sesi artır",
       sesEksi: "Sesi azalt",
       guc: "Güç / Ekran",
-      dondur: "Döndür",
       klavyeDuzeni: "Klavye düzeni",
       ekranGoruntusu: "Ekran görüntüsü",
       ekranGoruntusuKisayol: "Ctrl+S",
-      kayitBaslat: "Kaydet",
-      kayitDurdur: "Kaydı durdur",
-      dosyaGonder: "Dosya gönder",
-      pano: "Panoyu yapıştır",
       tamEkran: "Tam ekran",
       tamEkrandanCik: "Tam ekrandan çık",
       tamEkranKisayol: "F11",
-      dahaFazla: "Diğer işlemler",
-    },
-    menu: {
-      ekraniKapat: "Telefon ekranını kapat",
-      ekraniAc: "Telefon ekranını aç",
-      dokunuslariGoster: "Dokunuşları göster",
-      scrcpyPenceresindeAc: "scrcpy penceresinde aç",
-    },
-    pano: {
-      yapistirildi: "Pano telefona yapıştırıldı",
-      bos: "Bilgisayar panosu boş",
     },
   },
 
@@ -249,11 +263,8 @@ export const tr = {
 
   bildirim: {
     ekranGoruntusuAlindi: (yol: string) => `Ekran görüntüsü kaydedildi · ${yol}`,
-    dosyaGonderildi: (ad: string) => `${ad} telefona gönderildi (/sdcard/Download)`,
-    kayitKaydedildi: (yol: string) => `Kayıt kaydedildi · ${yol}`,
     baglandi: "Telefona bağlandı",
     eslestirildi: "Telefon eşleştirildi ve bağlandı",
-    surukleBirakHazirDegil: "Dosya göndermek için önce hazır bir telefon seç",
     yansitmaBittiHata: (hata: string) => `Yansıtma sona erdi · ${hata}`,
     yansitmaAcik: "Yansıtma penceresi açık",
   },
@@ -273,6 +284,8 @@ export const tr = {
     cihazHazirDegil: "Cihaz bağlı değil",
     adresGecersiz: "Adres geçersiz",
     zatenYansitiliyor: "Bu cihaz zaten yansıtılıyor",
+    kamerada: "Bu cihaz şu an kamera olarak kullanılıyor",
+    surucuYok: "Sanal kamera sürücüsü bulunamadı",
     dosyaYok: "Dosya bulunamadı",
     ekranGoruntusu: "Ekran görüntüsü alınamadı",
     dosya: "Dosya yazılamadı",

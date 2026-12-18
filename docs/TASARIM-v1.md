@@ -108,7 +108,7 @@ scrcpy-server ── H.264 ──► scrcpy --video-source=camera --v4l2-sink=/d
 
 ## Riskler (ilk prototipte ölçülecek)
 
-1. v4l2loopback çekirdek 7.3'te derleniyor mu (akmod)? Olmazsa: PipeWire kamera düğümü (OBS/Firefox görür, Zoom görmeyebilir).
-2. Önizleme okuyucusu ile Zoom aynı anda sorunsuz okuyor mu? Olmazsa önizleme v1.1'e kalır, K2'de yalnızca durum yazısı.
+1. ~~v4l2loopback çekirdek 7.3'te derleniyor mu?~~ **Geçti (2026-12-18):** akmod 0.15.4 derlendi, `/dev/video10` "rubycast"; scrcpy ön kamerayı 1280×720 yuv420p olarak yazdı.
+2. Önizleme okuyucusu ile Zoom aynı anda sorunsuz okuyor mu? (ffmpeg + ffprobe aynı anda okuyabildi: umut verici) Olmazsa önizleme v1.1'e kalır, K2'de yalnızca durum yazısı.
 3. Kamerayı çevirirken format değişirse görüşme uygulaması kopuyor mu? Çıkış hep aynı çözünürlükte tutulmalı.
 4. Uzun görüşmede telefonun ısınması: 30 dakikalık deneme.

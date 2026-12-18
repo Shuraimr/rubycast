@@ -18,6 +18,8 @@
   --m3-secondary-container: #5d3f42;
   --m3-on-secondary-container: #ffdadb;
   --m3-tertiary: #e8c08e;
+  --m3-tertiary-container: #5c431a;
+  --m3-on-tertiary-container: #ffdfba;
   --m3-error: #ffb4ab;
   --m3-on-error: #690005;
   --m3-error-container: #93000a;
@@ -59,7 +61,8 @@
 
   /* Typography / Yazı tipi */
   --yazi: Roboto, system-ui, sans-serif;
-  --yazi-kod: ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+  --yazi-marka: "Space Grotesk", var(--yazi);
+  --yazi-kod: "Roboto Mono", ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
 }
 
 /* Light theme when explicitly chosen / Açık tema açıkça seçildiğinde */
@@ -72,6 +75,8 @@
   --m3-secondary-container: #ffdadb;
   --m3-on-secondary-container: #2c1516;
   --m3-tertiary: #775a2f;
+  --m3-tertiary-container: #ffdfba;
+  --m3-on-tertiary-container: #2a1800;
   --m3-error: #ba1a1a;
   --m3-on-error: #ffffff;
   --m3-error-container: #ffdad6;

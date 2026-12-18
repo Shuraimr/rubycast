@@ -52,44 +52,81 @@ impl Default for Ayarlar {
     }
 }
 
+/// Which mode the inspector pane opens for a phone: screen mirroring or webcam.
+/// Ayrıntı bölmesinin bir telefon için açtığı kip: ekran yansıtma ya da web kamerası.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Kodek {
-    /// WebKitGTK's WebCodecs VideoDecoder supports H.264 (and AV1) but not H.265, so H.264 is the default.
-    /// WebKitGTK'nin WebCodecs VideoDecoder'ı H.264 (ve AV1) destekler ama H.265 desteklemez; varsayılan H.264.
+pub enum CihazModu {
     #[default]
-    H264,
-    H265,
-    Av1,
+    Ekran,
+    Kamera,
 }
 
-impl Kodek {
-    /// The value scrcpy's `--video-codec` expects. / scrcpy'nin `--video-codec` için beklediği değer.
+/// Which physical phone camera to stream (`--camera-facing=front|back`).
+/// Hangi fiziksel telefon kamerasının kullanılacağı (`--camera-facing=front|back`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KameraYonu {
+    #[default]
+    Front,
+    Back,
+}
+
+impl KameraYonu {
     pub fn arguman(self) -> &'static str {
         match self {
-            Kodek::H264 => "h264",
-            Kodek::H265 => "h265",
-            Kodek::Av1 => "av1",
+            KameraYonu::Front => "front",
+            KameraYonu::Back => "back",
+        }
+    }
+
+    pub fn tersi(self) -> Self {
+        match self {
+            KameraYonu::Front => KameraYonu::Back,
+            KameraYonu::Back => KameraYonu::Front,
         }
     }
 }
 
-/// Mirroring settings of one phone. / Bir telefonun yansıtma ayarları.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Webcam mode settings saved per phone. / Telefon başına kaydedilen web kamerası ayarları.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KameraAyar {
+    pub yon: KameraYonu,
+    /// `"1280x720"` | `"1920x1080"` | `"640x480"`
+    pub boyut: String,
+    pub fps: u32,
+    pub mikrofon: bool,
+    pub ekrani_kapat: bool,
+}
+
+impl Default for KameraAyar {
+    fn default() -> Self {
+        Self {
+            yon: KameraYonu::Front,
+            boyut: "1280x720".to_string(),
+            fps: 30,
+            mikrofon: true,
+            ekrani_kapat: true,
+        }
+    }
+}
+
+/// Mirroring and camera settings of one phone. Unknown fields from older versions (bitHizi, kodek, dokunuslar,
+/// hepUstte, kayit) are silently ignored by serde so existing `ayarlar.json` files stay valid.
+/// Bir telefonun yansıtma ve kamera ayarları. Eski sürümlerden kalan alanlar (bitHizi, kodek, dokunuslar,
+/// hepUstte, kayit) serde tarafından sessizce yok sayılır; mevcut `ayarlar.json` dosyaları bozulmaz.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Profil {
+    #[serde(rename = "mod")]
+    pub cihaz_modu: CihazModu,
     /// Longest side in pixels; 0 = no limit. / En uzun kenar (piksel); 0 = sınırsız.
     pub maks_boyut: u32,
     pub fps: u32,
-    /// Mbit/s
-    pub bit_hizi: u32,
-    pub kodek: Kodek,
     pub ses: bool,
     pub ekrani_kapat: bool,
     pub uyanik_tut: bool,
-    pub dokunuslar: bool,
-    pub hep_ustte: bool,
-    pub kayit: bool,
     /// Whether the user has dismissed the Turkish physical-keyboard layout hint for this phone.
     /// Why a stored flag instead of detection: Android does not expose the chosen UHID keyboard layout reliably over
     /// adb (`dumpsys input` always reports `<not set>`), so we keep showing the hint until the user confirms.
@@ -97,22 +134,28 @@ pub struct Profil {
     /// Neden algılama yerine kayıtlı bayrak: Android seçili UHID klavye düzenini adb üzerinden güvenilir biçimde
     /// vermez (`dumpsys input` her zaman `<not set>` bildirir), bu yüzden kullanıcı onaylayana kadar ipucunu gösteririz.
     pub klavye_ayarlandi: bool,
+    pub kamera: KameraAyar,
+}
+
+impl Profil {
+    /// Automatic video bitrate (Mbit/s): <= 1080 px -> 8 Mbit/s, above (including 0 = unlimited) -> 16 Mbit/s.
+    /// Otomatik video bit hızı (Mbit/s): <= 1080 px -> 8 Mbit/s, üstü (0 = sınırsız dahil) -> 16 Mbit/s.
+    pub fn otomatik_bit_hizi_mbps(&self) -> u32 {
+        if self.maks_boyut > 0 && self.maks_boyut <= 1080 { 8 } else { 16 }
+    }
 }
 
 impl Default for Profil {
     fn default() -> Self {
         Self {
+            cihaz_modu: CihazModu::Ekran,
             maks_boyut: 1920,
             fps: 60,
-            bit_hizi: 8,
-            kodek: Kodek::H264,
             ses: true,
             ekrani_kapat: true,
             uyanik_tut: true,
-            dokunuslar: false,
-            hep_ustte: false,
-            kayit: false,
             klavye_ayarlandi: false,
+            kamera: KameraAyar::default(),
         }
     }
 }
@@ -283,4 +326,45 @@ pub fn utc_damgasi() -> String {
     let ay = if ay_kaydirma < 10 { ay_kaydirma + 3 } else { ay_kaydirma - 9 };
     let yil = devir_yili + devir * 400 + i64::from(ay <= 2);
     format!("{yil:04}-{ay:02}-{gun_no:02}_{:02}-{:02}-{:02}", kalan / 3600, kalan % 3600 / 60, kalan % 60)
+}
+
+#[cfg(test)]
+mod testler {
+    use super::*;
+
+    #[test]
+    fn eski_profil_alanlari_yok_sayilir() {
+        // Old settings files contain removed fields (bitHizi, kodek, dokunuslar, hepUstte, kayit);
+        // deserializing must succeed and keep surviving fields plus defaults for new camera fields.
+        // Eski ayar dosyaları kaldırılan alanları içerir; okuma başarılı olmalı, kalan alanları korumalı
+        // ve yeni kamera alanlarına varsayılanları atamalı.
+        let eski_json = r#"{
+            "maksBoyut": 1024,
+            "fps": 30,
+            "bitHizi": 4,
+            "kodek": "h265",
+            "ses": false,
+            "ekraniKapat": false,
+            "uyanikTut": true,
+            "dokunuslar": true,
+            "hepUstte": true,
+            "kayit": true,
+            "klavyeAyarlandi": true
+        }"#;
+        let profil: Profil = serde_json::from_str(eski_json).expect("eski profil okunamadı");
+        assert_eq!(profil.maks_boyut, 1024);
+        assert_eq!(profil.fps, 30);
+        assert!(!profil.ses);
+        assert!(!profil.ekrani_kapat);
+        assert!(profil.uyanik_tut);
+        assert!(profil.klavye_ayarlandi);
+        assert_eq!(profil.cihaz_modu, CihazModu::Ekran);
+        assert_eq!(profil.kamera, KameraAyar::default());
+        assert_eq!(profil.otomatik_bit_hizi_mbps(), 8);
+
+        let yuksek = Profil { maks_boyut: 1920, ..Profil::default() };
+        assert_eq!(yuksek.otomatik_bit_hizi_mbps(), 16);
+        let sinirsiz = Profil { maks_boyut: 0, ..Profil::default() };
+        assert_eq!(sinirsiz.otomatik_bit_hizi_mbps(), 16);
+    }
 }

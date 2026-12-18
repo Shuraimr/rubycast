@@ -37,9 +37,6 @@ pub const VARSAYILAN_SURE: Duration = Duration::from_secs(10);
 /// `adb pair` does a TLS handshake + key exchange over Wi-Fi, which can be slow. / `adb pair` Wi-Fi üzerinden TLS el
 /// sıkışması + anahtar değişimi yapar, yavaş olabilir.
 pub const ESLESTIRME_SURESI: Duration = Duration::from_secs(20);
-/// `adb push` of a video over Wi-Fi easily takes minutes; 10 s would cut every real file. Still bounded.
-/// Bir videonun Wi-Fi üzerinden `adb push`u kolayca dakikalar sürer; 10 sn her gerçek dosyayı keserdi. Yine de sınırlı.
-const GONDERME_SURESI: Duration = Duration::from_secs(600);
 /// `--version` of a tool. / Bir aracın `--version` çıktısı.
 const SURUM_SURESI: Duration = Duration::from_secs(5);
 
@@ -238,13 +235,6 @@ impl Adb {
         })
     }
 
-    /// `adb -s <seri> shell input keyevent <kod>` (4 back, 3 home, 187 recents, 24/25 volume, 26 power).
-    /// `adb -s <seri> shell input keyevent <kod>` (4 geri, 3 ana ekran, 187 son uygulamalar, 24/25 ses, 26 güç).
-    pub async fn tus(&self, seri: &str, kod: u32) -> Result<(), Hata> {
-        let kod = kod.to_string();
-        self.kabuk(seri, &["input", "keyevent", &kod]).await.map(|_| ())
-    }
-
     /// Opens Android's Physical Keyboard settings (`am start -a android.settings.HARD_KEYBOARD_SETTINGS`).
     /// Why: scrcpy starts with `--keyboard=uhid`, so the phone registers the PC keyboard as a physical keyboard named
     /// "scrcpy" and assumes US English (Turkish ğ/ş/ı type `[ ; '` instead). Choosing Turkish Q/F once here makes the
@@ -344,27 +334,6 @@ impl Adb {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
-    }
-
-    /// Toggles Android's "Show taps" developer setting live while mirroring (`settings put system show_touches 1/0`).
-    /// Yansıtma sürerken Android'in "Dokunuşları göster" geliştirici ayarını canlı olarak açıp kapatır.
-    pub async fn dokunuslari_ayarla(&self, seri: &str, acik: bool) -> Result<(), Hata> {
-        let deger = if acik { "1" } else { "0" };
-        self.kabuk(seri, &["settings", "put", "system", "show_touches", deger]).await.map(|_| ())
-    }
-
-    /// `adb -s <seri> push <yol> /sdcard/Download/`
-    pub async fn dosya_gonder(&self, seri: &str, yol: &Path) -> Result<(), Hata> {
-        if !yol.is_file() {
-            return Err(Hata::DosyaYok);
-        }
-        let yol_metni = yol.to_str().ok_or(Hata::DosyaYok)?;
-        let cikti = self.calistir(&["-s", seri, "push", yol_metni, "/sdcard/Download/"], GONDERME_SURESI).await?;
-        if cikti.basarili {
-            Ok(())
-        } else {
-            Err(Hata::Adb(son_satir(&cikti.metin)))
-        }
     }
 
     /// A file-name friendly timestamp. Asked from the PHONE (`date`), because without an extra crate we cannot read
@@ -468,15 +437,6 @@ fn son_satir(metin: &str) -> String {
 pub fn resim_klasoru() -> PathBuf {
     dirs::picture_dir()
         .or_else(|| dirs::home_dir().map(|ev| ev.join("Resimler")))
-        .unwrap_or_else(std::env::temp_dir)
-        .join("rubycast")
-}
-
-/// XDG Videos/rubycast (on a Turkish system ~/Videolar/rubycast) for scrcpy recordings.
-/// scrcpy kayıtları için XDG Videos/rubycast (Türkçe sistemde ~/Videolar/rubycast).
-pub fn video_klasoru() -> PathBuf {
-    dirs::video_dir()
-        .or_else(|| dirs::home_dir().map(|ev| ev.join("Videolar")))
         .unwrap_or_else(std::env::temp_dir)
         .join("rubycast")
 }

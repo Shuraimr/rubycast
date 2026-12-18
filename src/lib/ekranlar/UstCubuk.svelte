@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Material 3 top bar: 64px height on surface, 32px primary logo box + Title L title on the left;
+  // Material 3 top bar: 64px height on surface, 36px rubycast raccoon logo + Space Grotesk Bold 22 title on the left;
   // live scan indicator (16px spinning arc + count), refresh, "Cihaz ekle" filled button and settings on the right.
-  // Material 3 üst çubuk: surface üzerinde 64px yükseklik, solda 32px birincil logo kutusu + Title L başlık;
+  // Material 3 üst çubuk: surface üzerinde 64px yükseklik, solda 36px rubycast rakun logosu + Space Grotesk Bold 22 başlık;
   // sağda canlı tarama göstergesi (16px dönen yay + sayı), yenile, "Cihaz ekle" dolu düğmesi ve ayarlar.
   import type { AracDurumu } from "../api";
   import { tr } from "../metin/tr";
+  import logoUrl from "../../../src-tauri/icons/128x128.png";
   import Ikon from "../ikonlar/Ikon.svelte";
   import Dugme from "../bilesenler/Dugme.svelte";
   import IkonDugmesi from "../bilesenler/IkonDugmesi.svelte";
@@ -51,10 +52,8 @@
 
 <header class="ust">
   <div class="marka">
-    <div class="logo" aria-hidden="true">
-      <Ikon ad="baglanti" boyut={18} kalinlik={2} />
-    </div>
-    <span class="ad m3-title-l">{tr.uygulamaAdi}</span>
+    <img class="logo" src={logoUrl} alt="" width="36" height="36" aria-hidden="true" />
+    <span class="ad">{tr.uygulamaAdi}</span>
   </div>
 
   <div class="eylemler">
@@ -117,22 +116,23 @@
   .marka {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
   }
 
   .logo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--sekil-s);
-    background: var(--m3-primary);
-    color: var(--m3-on-primary);
+    display: block;
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
     flex-shrink: 0;
   }
 
   .ad {
+    font-family: var(--yazi-marka);
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--m3-on-surface);
   }
 

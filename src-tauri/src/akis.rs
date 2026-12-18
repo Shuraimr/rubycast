@@ -17,7 +17,6 @@ use std::collections::{HashMap, HashSet};
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -244,37 +243,10 @@ pub fn kodla_geri_veya_ekran_ac(eylem: u8) -> Vec<u8> {
     vec![4, eylem]
 }
 
-/// Type 8: `GET_CLIPBOARD` (2 B) — `kopyala_tusu`: 0 none, 1 copy, 2 cut.
-/// Tür 8: `GET_CLIPBOARD` (2 B) — `kopyala_tusu`: 0 yok, 1 kopyala, 2 kes.
-#[allow(dead_code)]
-pub fn kodla_pano_al(kopyala_tusu: u8) -> Vec<u8> {
-    vec![8, kopyala_tusu]
-}
-
-/// Type 9: `SET_CLIPBOARD` (14 + N B) — sets the phone clipboard and optionally pastes immediately.
-/// Tür 9: `SET_CLIPBOARD` (14 + N B) — telefon panosunu ayarlar ve istenirse anında yapıştırır.
-pub fn kodla_pano_ayarla(sira: u64, yapistir: bool, metin: &str) -> Vec<u8> {
-    let baytlar = metin.as_bytes();
-    let uzunluk = baytlar.len().min(u32::MAX as usize) as u32;
-    let mut b = Vec::with_capacity(14 + uzunluk as usize);
-    b.push(9);
-    b.extend_from_slice(&sira.to_be_bytes());
-    b.push(u8::from(yapistir));
-    b.extend_from_slice(&uzunluk.to_be_bytes());
-    b.extend_from_slice(&baytlar[..uzunluk as usize]);
-    b
-}
-
 /// Type 10: `SET_DISPLAY_POWER` (2 B) — turns the phone's physical screen off (0) or on (1) while keeping capture alive.
 /// Tür 10: `SET_DISPLAY_POWER` (2 B) — görüntü yakalamayı sürdürürken telefonun fiziksel ekranını kapatır (0) veya açar (1).
 pub fn kodla_ekran_gucu(acik: bool) -> Vec<u8> {
     vec![10, u8::from(acik)]
-}
-
-/// Type 11: `ROTATE_DEVICE` (1 B) — requests the phone to rotate its screen orientation.
-/// Tür 11: `ROTATE_DEVICE` (1 B) — telefondan ekran yönünü döndürmesini ister.
-pub fn kodla_dondur() -> Vec<u8> {
-    vec![11]
 }
 
 /// Type 12: `UHID_CREATE` — registers a virtual USB HID keyboard on Android so the phone applies its own
@@ -408,7 +380,6 @@ impl GopTamponu {
 struct AkisTutamaci {
     seri: String,
     adb: Adb,
-    scrcpy: PathBuf,
     durdur: watch::Sender<bool>,
     kontrol: Mutex<Option<mpsc::UnboundedSender<Vec<u8>>>>,
     ekran_boyutu: Mutex<Option<(u32, u32)>>,
@@ -416,8 +387,6 @@ struct AkisTutamaci {
     tampon: Mutex<GopTamponu>,
     forward_port: Mutex<Option<u16>>,
     ekran_kapali: Mutex<bool>,
-    pano_sira: AtomicU64,
-    kayit: Mutex<Option<yansitma::KayitTutamaci>>,
 }
 
 impl AkisTutamaci {
@@ -433,15 +402,6 @@ impl AkisTutamaci {
         match gonderen {
             Some(tx) => tx.send(baytlar).map_err(|_| Hata::CihazHazirDegil),
             None => Err(Hata::CihazHazirDegil),
-        }
-    }
-
-    fn kaydi_durdur(&self) -> bool {
-        if let Some(k) = kilitle(&self.kayit).take() {
-            k.durdur();
-            true
-        } else {
-            false
         }
     }
 }
@@ -493,68 +453,16 @@ impl Akis {
         self.tutamac(kimlik).ok().and_then(|t| *kilitle(&t.ekran_boyutu))
     }
 
-    /// Returns whether the phone's physical screen is currently turned off in this session.
-    /// Bu oturumda telefonun fiziksel ekranının kapalı olup olmadığını döndürür.
-    pub fn ekran_kapali_mi(&self, kimlik: &str) -> bool {
-        self.tutamac(kimlik).ok().is_some_and(|t| *kilitle(&t.ekran_kapali))
-    }
-
-    /// Returns the recording start timestamp (Unix ms) if recording is active for this device.
-    /// Bu cihazda kayıt sürüyorsa başlangıç zaman damgasını (Unix ms) döndürür.
-    pub fn kayit_baslangici(&self, kimlik: &str) -> Option<u64> {
-        self.tutamac(kimlik)
-            .ok()
-            .and_then(|t| kilitle(&t.kayit).as_ref().filter(|k| !k.bitti_mi()).map(|k| k.baslangic_ms))
-    }
-
     /// Sends raw pre-encoded control bytes over the device's control socket.
     /// Önceden kodlanmış kontrol baytlarını cihazın kontrol soketinden gönderir.
     pub fn kontrol_gonder(&self, kimlik: &str, baytlar: Vec<u8>) -> Result<(), Hata> {
         self.tutamac(kimlik)?.kontrol_gonder(baytlar)
     }
 
-    /// Sends `SET_DISPLAY_POWER` and updates the session's tracked screen state so shutdown restores it.
-    /// `SET_DISPLAY_POWER` gönderir ve kapanışta ekranı geri açabilmek için durumu takip eder.
-    pub fn ekran_gucu_ayarla(&self, kimlik: &str, acik: bool) -> Result<(), Hata> {
-        let t = self.tutamac(kimlik)?;
-        t.kontrol_gonder(kodla_ekran_gucu(acik))?;
-        *kilitle(&t.ekran_kapali) = !acik;
-        Ok(())
-    }
-
-    /// Pastes UTF-8 text onto the phone via `SET_CLIPBOARD(paste=1)`.
-    /// UTF-8 metni `SET_CLIPBOARD(paste=1)` ile telefona yapıştırır.
-    pub fn pano_yapistir(&self, kimlik: &str, metin: &str) -> Result<(), Hata> {
-        let t = self.tutamac(kimlik)?;
-        let sira = t.pano_sira.fetch_add(1, Ordering::Relaxed) + 1;
-        t.kontrol_gonder(kodla_pano_ayarla(sira, true, metin))
-    }
-
-    /// Starts a companion `scrcpy --no-window --no-playback --no-control --record <path>` process.
-    /// Eşlik eden `scrcpy --no-window --no-playback --no-control --record <yol>` sürecini başlatır.
-    pub async fn kayit_baslat(&self, app: AppHandle, kimlik: &str) -> Result<u64, Hata> {
-        let t = self.tutamac(kimlik)?;
-        if let Some(mevcut) = kilitle(&t.kayit).as_ref().filter(|k| !k.bitti_mi()) {
-            return Ok(mevcut.baslangic_ms);
-        }
-        let tutamac =
-            yansitma::kayit_baslat(app, kimlik.to_string(), t.seri.clone(), t.adb.clone(), t.scrcpy.clone()).await?;
-        let baslangic = tutamac.baslangic_ms;
-        *kilitle(&t.kayit) = Some(tutamac);
-        Ok(baslangic)
-    }
-
-    /// Stops the active recording process cleanly (SIGINT so MP4 trailer is written).
-    /// Etkin kayıt sürecini temizce durdurur (MP4 sonbilgisi yazılsın diye SIGINT ile).
-    pub fn kayit_durdur(&self, kimlik: &str) -> bool {
-        self.tutamac(kimlik).ok().is_some_and(|t| t.kaydi_durdur())
-    }
-
     /// Stops one active in-app mirroring session. / Etkin bir uygulama içi yansıtma oturumunu durdurur.
     pub fn durdur(&self, kimlik: &str) -> bool {
         match kilitle(&self.oturumlar).get(kimlik).cloned() {
             Some(t) => {
-                t.kaydi_durdur();
                 let _ = t.durdur.send(true);
                 true
             }
@@ -567,7 +475,6 @@ impl Akis {
     pub fn hepsini_durdur(&self) -> bool {
         let liste: Vec<Arc<AkisTutamaci>> = kilitle(&self.oturumlar).values().cloned().collect();
         for t in &liste {
-            t.kaydi_durdur();
             let _ = t.durdur.send(true);
         }
         !liste.is_empty()
@@ -613,6 +520,7 @@ pub async fn baslat(
     let seri = match cihaz.durum {
         CihazDurumu::Hazir => cihaz.seri.clone().ok_or(Hata::CihazHazirDegil)?,
         CihazDurumu::Yansitiliyor => return Err(Hata::ZatenYansitiliyor),
+        CihazDurumu::Kamerada => return Err(Hata::Kamerada),
         CihazDurumu::Yetkisiz => return Err(Hata::Yetkisiz),
         _ => return Err(Hata::CihazHazirDegil),
     };
@@ -631,7 +539,6 @@ pub async fn baslat(
     let tutamac = Arc::new(AkisTutamaci {
         seri: seri.clone(),
         adb: adb.clone(),
-        scrcpy: scrcpy.clone(),
         durdur: durdur_tx,
         kontrol: Mutex::new(None),
         ekran_boyutu: Mutex::new(None),
@@ -639,8 +546,6 @@ pub async fn baslat(
         tampon: Mutex::new(GopTamponu::default()),
         forward_port: Mutex::new(None),
         ekran_kapali: Mutex::new(false),
-        pano_sira: AtomicU64::new(0),
-        kayit: Mutex::new(None),
     });
 
     {
@@ -684,15 +589,13 @@ async fn oturum_dongusu(
 ) {
     let mut deneme: u32 = 0;
     let mut ilk_baglanti_oldu = false;
-    let mut kayit_otomatik_baslatildi = false;
 
     let son_sonuc: (bool, Option<String>) = loop {
         if deneme == 0 {
             durum_yayinla(&app, &bilgi.kimlik, "baglaniyor", None, None, None);
         }
 
-        let (baglandi, durduruldu, hata) =
-            bir_kez_akis(&app, &bilgi, &tutamac, &mut durdur, &mut kayit_otomatik_baslatildi).await;
+        let (baglandi, durduruldu, hata) = bir_kez_akis(&app, &bilgi, &tutamac, &mut durdur).await;
         if baglandi {
             ilk_baglanti_oldu = true;
             deneme = 0;
@@ -731,7 +634,6 @@ async fn oturum_dongusu(
         }
     };
 
-    tutamac.kaydi_durdur();
     kilitle(&uyg.akis.oturumlar).remove(&bilgi.kimlik);
 
     let (durduruldu, hata) = son_sonuc;
@@ -754,7 +656,6 @@ async fn bir_kez_akis(
     bilgi: &OturumBilgisi,
     tutamac: &Arc<AkisTutamaci>,
     durdur: &mut watch::Receiver<bool>,
-    kayit_otomatik_baslatildi: &mut bool,
 ) -> (bool, bool, Option<String>) {
     // 1. Push scrcpy-server.jar to the phone. / 1. scrcpy-server.jar'ı telefona yükle.
     if let Err(e) = bilgi.adb.sunucu_yukle(&bilgi.seri, &bilgi.sunucu_yolu, SUNUCU_UZAK_YOL).await {
@@ -881,27 +782,13 @@ async fn bir_kez_akis(
         *kilitle(&tutamac.ekran_kapali) = true;
     }
 
-    // Start companion audio player (if enabled) and automatic recording (if enabled in profile).
-    // Eşlik eden ses oynatıcısını (açıksa) ve otomatik kaydı (profilde açıksa) başlat.
+    // Start companion audio player if enabled in profile.
+    // Profilde açıksa eşlik eden ses oynatıcısını başlat.
     let ses_sureci = if bilgi.profil.ses {
         Some(yansitma::ses_baslat(bilgi.seri.clone(), bilgi.adb.clone(), bilgi.scrcpy.clone()))
     } else {
         None
     };
-    if bilgi.profil.kayit && !*kayit_otomatik_baslatildi {
-        *kayit_otomatik_baslatildi = true;
-        if let Ok(kayit) = yansitma::kayit_baslat(
-            app.clone(),
-            bilgi.kimlik.clone(),
-            bilgi.seri.clone(),
-            bilgi.adb.clone(),
-            bilgi.scrcpy.clone(),
-        )
-        .await
-        {
-            *kilitle(&tutamac.kayit) = Some(kayit);
-        }
-    }
 
     durum_yayinla(app, &bilgi.kimlik, "bagli", None, None, None);
 
@@ -1055,7 +942,7 @@ fn sps_ile_basliyor_mu(veri: &[u8]) -> bool {
 /// Builds the argument array for starting `com.genymobile.scrcpy.Server` over `adb shell`.
 /// `adb shell` üzerinden `com.genymobile.scrcpy.Server` başlatma argüman dizisini oluşturur.
 fn sunucu_argumanlari(seri: &str, surum: &str, scid_hex: &str, profil: &Profil) -> Vec<String> {
-    let bit_hizi_bps = u64::from(profil.bit_hizi) * 1_000_000;
+    let bit_hizi_bps = u64::from(profil.otomatik_bit_hizi_mbps()) * 1_000_000;
     vec![
         "-s".into(),
         seri.into(),
@@ -1074,7 +961,6 @@ fn sunucu_argumanlari(seri: &str, surum: &str, scid_hex: &str, profil: &Profil) 
         format!("max_fps={}", profil.fps),
         format!("video_bit_rate={bit_hizi_bps}"),
         format!("stay_awake={}", profil.uyanik_tut),
-        format!("show_touches={}", profil.dokunuslar),
         "power_off_on_close=false".into(),
     ]
 }
@@ -1221,21 +1107,11 @@ mod testler {
         assert_eq!(i16::from_be_bytes([kay[13], kay[14]]), 0x7fff);
         assert_eq!(i16::from_be_bytes([kay[15], kay[16]]), -0x7fff);
 
-        // BACK_OR_SCREEN_ON (2 B), SET_DISPLAY_POWER (2 B), ROTATE_DEVICE (1 B), OPEN_HARD_KEYBOARD_SETTINGS (1 B)
+        // BACK_OR_SCREEN_ON (2 B), SET_DISPLAY_POWER (2 B), OPEN_HARD_KEYBOARD_SETTINGS (1 B)
         assert_eq!(kodla_geri_veya_ekran_ac(0), vec![4, 0]);
         assert_eq!(kodla_ekran_gucu(false), vec![10, 0]);
         assert_eq!(kodla_ekran_gucu(true), vec![10, 1]);
-        assert_eq!(kodla_dondur(), vec![11]);
         assert_eq!(kodla_klavye_ayari_ac(), vec![15]);
-
-        // SET_CLIPBOARD: type 9, seq 42, paste=1, "merhaba" (7 B) -> 21 B
-        let pano = kodla_pano_ayarla(42, true, "merhaba");
-        assert_eq!(pano.len(), 14 + 7);
-        assert_eq!(pano[0], 9);
-        assert_eq!(u64::from_be_bytes(pano[1..9].try_into().unwrap()), 42);
-        assert_eq!(pano[9], 1);
-        assert_eq!(u32::from_be_bytes(pano[10..14].try_into().unwrap()), 7);
-        assert_eq!(&pano[14..], b"merhaba");
 
         // UHID_CREATE, UHID_INPUT, UHID_DESTROY
         let uhid_c = kodla_uhid_olustur(1, b"rubycast", &UHID_RAPOR_TANIMI);

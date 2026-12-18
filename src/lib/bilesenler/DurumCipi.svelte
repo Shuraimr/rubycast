@@ -18,6 +18,8 @@
         return "hazir";
       case "yansitiliyor":
         return "yansitiliyor";
+      case "kamerada":
+        return "kamerada";
       case "yetkisiz":
         return "yetkisiz";
       case "eslesmemis":
@@ -57,6 +59,12 @@
     color: var(--m3-on-primary-container);
   }
 
+  .cip.kamerada {
+    border: none;
+    background: var(--m3-tertiary-container);
+    color: var(--m3-on-tertiary-container);
+  }
+
   .cip.ulasilamiyor {
     color: var(--m3-on-surface-variant);
   }
@@ -78,6 +86,10 @@
 
   .yansitiliyor .nokta {
     background: var(--m3-primary);
+  }
+
+  .kamerada .nokta {
+    background: var(--m3-tertiary);
   }
 
   .ulasilamiyor .nokta {

@@ -20,11 +20,12 @@
     onyansit: () => void;
     ongoruntuAc: () => void;
     ondurdur: () => void;
+    onkameraDurdur: () => void;
     oneslestir: (tetik: HTMLElement | null) => void;
     onbaglan: () => void;
   }
 
-  let { cihaz, secili, onsec, onyansit, ongoruntuAc, ondurdur, oneslestir, onbaglan }: Props = $props();
+  let { cihaz, secili, onsec, onyansit, ongoruntuAc, ondurdur, onkameraDurdur, oneslestir, onbaglan }: Props = $props();
 
   let menuDugme = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
@@ -68,8 +69,10 @@
     if (cihaz.durum === "hazir") {
       ogeler.push({ kimlik: "yansit", etiket: tr.eylem.yansit, ikon: "oynat", calistir: onyansit });
     } else if (cihaz.durum === "yansitiliyor") {
-      ogeler.push({ kimlik: "goruntuAc", etiket: tr.eylem.goruntuyuAc, ikon: "oynat", calistir: ongoruntuAc });
+      ogeler.push({ kimlik: "goruntuAc", etiket: tr.eylem.goruntuyeDon, ikon: "oynat", calistir: ongoruntuAc });
       ogeler.push({ kimlik: "durdur", etiket: tr.eylem.durdur, ikon: "kapat", calistir: ondurdur });
+    } else if (cihaz.durum === "kamerada") {
+      ogeler.push({ kimlik: "kameraDurdur", etiket: tr.eylem.kamerayiDurdur, ikon: "kapat", calistir: onkameraDurdur });
     } else if (cihaz.durum === "eslesmemis" || cihaz.durum === "eslestirmeBekliyor") {
       ogeler.push({
         kimlik: "eslestir",

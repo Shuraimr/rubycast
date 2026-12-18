@@ -8,7 +8,8 @@
 //! - `tarama`     mDNS + `adb devices` → one device list / mDNS + `adb devices` → tek cihaz listesi
 //! - `eslestirme` QR, code and IP pairing / QR, kod ve IP ile eşleştirme
 //! - `akis`       in-app scrcpy-server H.264 stream + control socket / uygulama içi scrcpy-server akışı + kontrol
-//! - `yansitma`   external scrcpy window fallback, audio & recording helpers / dış scrcpy penceresi, ses ve kayıt
+//! - `kamera`     webcam mode (v4l2loopback + PipeWire mic + preview) / web kamerası kipi (v4l2loopback + mikrofon)
+//! - `yansitma`   external scrcpy window fallback & audio helper / dış scrcpy penceresi ve ses yardımcısı
 //! - `depo`       ~/.config/rubycast/ayarlar.json
 //! - `komutlar`   the commands the web view calls / web görünümünün çağırdığı komutlar
 
@@ -16,6 +17,7 @@ mod adb;
 mod akis;
 mod depo;
 mod eslestirme;
+mod kamera;
 mod komutlar;
 mod tarama;
 mod yansitma;
@@ -61,6 +63,10 @@ pub enum Hata {
     AdresGecersiz,
     #[error("Bu cihaz zaten yansıtılıyor")]
     ZatenYansitiliyor,
+    #[error("Bu cihaz şu an kamera olarak kullanılıyor")]
+    Kamerada,
+    #[error("Sanal kamera sürücüsü bulunamadı")]
+    SurucuYok,
     #[error("Dosya bulunamadı")]
     DosyaYok,
     #[error("Ekran görüntüsü alınamadı")]
@@ -95,6 +101,8 @@ impl Hata {
             Hata::CihazHazirDegil => "cihazHazirDegil",
             Hata::AdresGecersiz => "adresGecersiz",
             Hata::ZatenYansitiliyor => "zatenYansitiliyor",
+            Hata::Kamerada => "kamerada",
+            Hata::SurucuYok => "surucuYok",
             Hata::DosyaYok => "dosyaYok",
             Hata::EkranGoruntusu => "ekranGoruntusu",
             Hata::Dosya(_) => "dosya",
@@ -130,6 +138,7 @@ pub struct Uygulama {
     pub tarama: tarama::Tarama,
     pub eslestirme: eslestirme::Eslestirme,
     pub akis: akis::Akis,
+    pub kamera: kamera::Kamera,
     pub yansitma: yansitma::Yansitma,
 }
 
@@ -153,6 +162,7 @@ pub fn run() {
         tarama: tarama::Tarama::default(),
         eslestirme: eslestirme::Eslestirme::default(),
         akis: akis::Akis::default(),
+        kamera: kamera::Kamera::default(),
         yansitma: yansitma::Yansitma::default(),
     });
     let kurulum = uygulama.clone();
@@ -184,34 +194,37 @@ pub fn run() {
             komutlar::akis_tus_gonder,
             komutlar::geri_veya_ekran_ac,
             komutlar::klavye_raporu_gonder,
-            komutlar::ekran_dondur,
-            komutlar::ekran_gucu_ayarla,
-            komutlar::pano_yapistir,
-            komutlar::pano_oku,
-            komutlar::dokunuslari_ayarla,
-            komutlar::kayit_baslat,
-            komutlar::kayit_durdur,
             komutlar::tam_ekran_ayarla,
             komutlar::yansit,
             komutlar::yansitmayi_durdur,
-            komutlar::tus_gonder,
             komutlar::ekran_goruntusu,
-            komutlar::dosya_gonder,
             komutlar::klavye_ayari_ac,
             komutlar::araclari_denetle,
+            komutlar::kamera_surucu_denetle,
+            komutlar::kamera_baslat,
+            komutlar::kamera_durdur,
+            komutlar::kamera_durumu_al,
+            komutlar::kamera_onizleme_bagla,
+            komutlar::kamera_onizleme_ayir,
+            komutlar::kamera_cevir,
+            komutlar::kamera_fener_ayarla,
+            komutlar::kamera_mikrofon_ayarla,
+            komutlar::kamera_yakinlastir,
         ])
         .build(tauri::generate_context!())
         .expect("rubycast başlatılamadı")
         .run(move |_app, olay| {
             if let tauri::RunEvent::Exit = olay {
-                // Stop every in-app server/tunnel/audio/recording and external scrcpy window before exit.
-                // Çıkmadan önce bütün uygulama içi sunucu/tünel/ses/kayıtları ve dış scrcpy pencerelerini kapat.
+                // Stop every in-app mirror, webcam, virtual mic and external scrcpy window before exit.
+                // Çıkmadan önce bütün uygulama içi yansıtma, kamera, sanal mikrofon ve dış scrcpy pencerelerini kapat.
                 let akis_vardi = kapanis.akis.hepsini_durdur();
+                let kamera_vardi = kapanis.kamera.hepsini_durdur();
                 let dis_vardi = kapanis.yansitma.hepsini_durdur();
-                if akis_vardi || dis_vardi {
+                if akis_vardi || kamera_vardi || dis_vardi {
                     std::thread::sleep(std::time::Duration::from_millis(500));
                 }
                 kapanis.akis.cikis_forward_temizle();
+                kapanis.kamera.cikis_temizle();
                 kapanis.depo.kaydet();
             }
         });

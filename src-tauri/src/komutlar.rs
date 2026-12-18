@@ -7,7 +7,6 @@
 //! iş mantığı Tauri çalışma zamanı olmadan test edilebilir kalır. Hatalar `crate::Hata` döner; ön yüz metin tablosu
 //! için `{ kod, mesaj }` olarak serileşir.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -16,20 +15,18 @@ use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::adb::{self, CihazBilgisi};
 use crate::akis;
-use crate::depo::{Ayarlar, Profil};
+use crate::depo::{Ayarlar, KameraAyar, Profil};
 use crate::eslestirme::{self, QrYaniti};
+use crate::kamera::{self, KameraDurumuOlayi};
 use crate::tarama::{self, Cihaz, CihazDurumu};
 use crate::{yansitma, Hata, Uygulama};
 
-/// Snapshot of an active in-app mirroring session so the UI restores its toolbar state when re-opening the view.
-/// Etkin uygulama içi yansıtma oturumunun özeti; görünüm yeniden açıldığında araç şeridi durumunu geri yükler.
+/// Snapshot of an active in-app mirroring session so the UI restores video dimensions when re-opening the view.
+/// Etkin uygulama içi yansıtma oturumunun özeti; görünüm yeniden açıldığında video boyutunu geri yükler.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AkisOzet {
     pub etkin: bool,
-    pub ekran_kapali: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kayit_baslangici: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub genislik: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -58,12 +55,14 @@ pub struct AracDurumu {
     pub mdns: bool,
 }
 
-/// Returns the adb serial of a connected, authorized device (ready or currently mirroring).
-/// Bağlı ve yetkili bir cihazın adb serisini döndürür (hazır ya da şu an yansıtılıyor).
+/// Returns the adb serial of a connected, authorized device (ready, mirroring, or in webcam mode).
+/// Bağlı ve yetkili bir cihazın adb serisini döndürür (hazır, yansıtılıyor ya da kamerada).
 fn hazir_seri(uyg: &Uygulama, kimlik: &str) -> Result<String, Hata> {
     let cihaz = uyg.tarama.cihaz(kimlik).ok_or(Hata::CihazYok)?;
     match cihaz.durum {
-        CihazDurumu::Hazir | CihazDurumu::Yansitiliyor => cihaz.seri.ok_or(Hata::CihazHazirDegil),
+        CihazDurumu::Hazir | CihazDurumu::Yansitiliyor | CihazDurumu::Kamerada => {
+            cihaz.seri.ok_or(Hata::CihazHazirDegil)
+        }
         CihazDurumu::Yetkisiz => Err(Hata::Yetkisiz),
         _ => Err(Hata::CihazHazirDegil),
     }
@@ -174,15 +173,13 @@ pub fn akis_kanali_ayir(uyg: State<'_, Arc<Uygulama>>, kimlik: String) {
     uyg.akis.kanali_ayir(&kimlik);
 }
 
-/// Returns current screen power, recording timer and video dimensions for an active in-app session.
-/// Etkin bir uygulama içi oturumun ekran gücü, kayıt sayacı ve video boyutunu döndürür.
+/// Returns current active state and video dimensions for an active in-app session.
+/// Etkin bir uygulama içi oturumun durumunu ve video boyutunu döndürür.
 #[tauri::command]
 pub fn akis_durumu_al(uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> AkisOzet {
     let boyut = uyg.akis.ekran_boyutu(&kimlik);
     AkisOzet {
         etkin: uyg.akis.etkin_mi(&kimlik),
-        ekran_kapali: uyg.akis.ekran_kapali_mi(&kimlik),
-        kayit_baslangici: uyg.akis.kayit_baslangici(&kimlik),
         genislik: boyut.map(|(g, _)| g),
         yukseklik: boyut.map(|(_, y)| y),
     }
@@ -275,90 +272,6 @@ pub fn klavye_raporu_gonder(
     uyg.akis.kontrol_gonder(&kimlik, akis::kodla_uhid_girdi(akis::UHID_KLAVYE_ID, &rapor))
 }
 
-/// Sends `ROTATE_DEVICE` (type 11) over the control socket.
-/// Kontrol soketi üzerinden `ROTATE_DEVICE` (tür 11) gönderir.
-#[tauri::command]
-pub fn ekran_dondur(uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Result<(), Hata> {
-    uyg.akis.kontrol_gonder(&kimlik, akis::kodla_dondur())
-}
-
-/// Sends `SET_DISPLAY_POWER` (type 10) to turn the phone's physical display off or on.
-/// Telefonun fiziksel ekranını kapatmak veya açmak için `SET_DISPLAY_POWER` (tür 10) gönderir.
-#[tauri::command]
-pub fn ekran_gucu_ayarla(uyg: State<'_, Arc<Uygulama>>, kimlik: String, acik: bool) -> Result<(), Hata> {
-    uyg.akis.ekran_gucu_ayarla(&kimlik, acik)
-}
-
-/// Sends `SET_CLIPBOARD` (type 9, `paste=1`) to paste the computer clipboard text onto the phone.
-/// Bilgisayar panosundaki metni telefona yapıştırmak için `SET_CLIPBOARD` (tür 9, `paste=1`) gönderir.
-#[tauri::command]
-pub fn pano_yapistir(uyg: State<'_, Arc<Uygulama>>, kimlik: String, metin: String) -> Result<(), Hata> {
-    uyg.akis.pano_yapistir(&kimlik, &metin)
-}
-
-/// Fallback host clipboard reader using `wl-paste` (Wayland) or `xclip`/`xsel` (X11) when WebKitGTK blocks
-/// `navigator.clipboard.readText()`. Runs argument arrays only, no extra crate needed.
-/// WebKitGTK `navigator.clipboard.readText()` çağrısını engellerse `wl-paste` (Wayland) veya `xclip`/`xsel` (X11)
-/// ile bilgisayar panosunu okuyan yedek komut. Yalnızca argüman dizisi kullanır, ek paket gerektirmez.
-#[tauri::command]
-pub async fn pano_oku() -> Result<String, Hata> {
-    let adaylar: &[(&str, &[&str])] = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        &[
-            ("wl-paste", &["--no-newline"]),
-            ("xclip", &["-o", "-selection", "clipboard"]),
-            ("xsel", &["-ob"]),
-        ]
-    } else {
-        &[
-            ("xclip", &["-o", "-selection", "clipboard"]),
-            ("xsel", &["-ob"]),
-            ("wl-paste", &["--no-newline"]),
-        ]
-    };
-    for (arac, args) in adaylar {
-        let Some(yol) = adb::arac_bul(None, arac) else { continue };
-        let Ok(cocuk) = tokio::process::Command::new(&yol)
-            .args(*args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-        else {
-            continue;
-        };
-        if let Ok(Ok(cikti)) = tokio::time::timeout(std::time::Duration::from_secs(2), cocuk.wait_with_output()).await {
-            if cikti.status.success() {
-                return Ok(String::from_utf8_lossy(&cikti.stdout).into_owned());
-            }
-        }
-    }
-    Ok(String::new())
-}
-
-/// Toggles "Show taps" live on the phone (`settings put system show_touches 1/0`).
-/// Telefonda "Dokunuşları göster" ayarını canlı olarak açıp kapatır (`settings put system show_touches 1/0`).
-#[tauri::command]
-pub async fn dokunuslari_ayarla(uyg: State<'_, Arc<Uygulama>>, kimlik: String, acik: bool) -> Result<(), Hata> {
-    let seri = hazir_seri(uyg.inner(), &kimlik)?;
-    let adb = uyg.adb()?;
-    adb.dokunuslari_ayarla(&seri, acik).await
-}
-
-/// Starts a companion headless recording (`scrcpy --no-window --no-playback --no-control --record`).
-/// Eşlik eden penceresiz kaydı başlatır (`scrcpy --no-window --no-playback --no-control --record`).
-#[tauri::command]
-pub async fn kayit_baslat(app: AppHandle, uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Result<u64, Hata> {
-    uyg.akis.kayit_baslat(app, &kimlik).await
-}
-
-/// Stops the companion recording cleanly (SIGINT so the MP4 file is properly finalized).
-/// Eşlik eden kaydı temizce durdurur (MP4 dosyasının düzgün kapatılması için SIGINT ile).
-#[tauri::command]
-pub fn kayit_durdur(uyg: State<'_, Arc<Uygulama>>, kimlik: String) {
-    uyg.akis.kayit_durdur(&kimlik);
-}
-
 /// Toggles Tauri window fullscreen mode without requiring extra frontend capability permissions.
 /// Ek ön yüz yetki izinleri gerektirmeden Tauri penceresinin tam ekran kipini açıp kapatır.
 #[tauri::command]
@@ -366,8 +279,8 @@ pub fn tam_ekran_ayarla(pencere: WebviewWindow, acik: bool) -> Result<(), Hata> 
     pencere.set_fullscreen(acik).map_err(|e| Hata::Ic(e.to_string()))
 }
 
-/// Starts mirroring a ready phone in an external scrcpy window (fallback when WebCodecs fails or chosen in ⋮).
-/// Hazır bir telefonu dış scrcpy penceresinde yansıtmaya başlar (WebCodecs başarısız olursa veya ⋮ menüsünden).
+/// Starts mirroring a ready phone in an external scrcpy window (fallback when WebCodecs fails).
+/// Hazır bir telefonu dış scrcpy penceresinde yansıtmaya başlar (WebCodecs başarısız olursa yedek).
 #[tauri::command]
 pub fn yansit(app: AppHandle, uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Result<(), Hata> {
     yansitma::baslat(app, uyg.inner().clone(), kimlik)
@@ -381,21 +294,6 @@ pub fn yansitmayi_durdur(uyg: State<'_, Arc<Uygulama>>, kimlik: String) {
     uyg.yansitma.durdur(&kimlik);
 }
 
-/// Sends an Android KeyEvent code (e.g. 4 = Back, 3 = Home, 187 = Recents, 24/25 = Volume, 26 = Power).
-/// Uses the active control socket when mirroring in-app (instant), otherwise falls back to `adb shell input keyevent`.
-/// Android KeyEvent kodu gönderir (ör. 4 = Geri, 3 = Ana, 187 = Son uygulamalar, 24/25 = Ses, 26 = Güç).
-/// Uygulama içi yansıtma etkinken kontrol soketini kullanır (anında), değilse `adb shell input keyevent`'e düşer.
-#[tauri::command]
-pub async fn tus_gonder(uyg: State<'_, Arc<Uygulama>>, kimlik: String, kod: u32) -> Result<(), Hata> {
-    if uyg.akis.etkin_mi(&kimlik) {
-        uyg.akis.kontrol_gonder(&kimlik, akis::kodla_tus(0, kod, 0, 0))?;
-        return uyg.akis.kontrol_gonder(&kimlik, akis::kodla_tus(1, kod, 0, 0));
-    }
-    let seri = hazir_seri(uyg.inner(), &kimlik)?;
-    let adb = uyg.adb()?;
-    adb.tus(&seri, kod).await
-}
-
 /// Captures a PNG screenshot to `~/Resimler/rubycast/` (XDG Pictures/rubycast) and returns the saved path.
 /// PNG ekran görüntüsü alıp `~/Resimler/rubycast/` (XDG Pictures/rubycast) altına kaydeder ve yolunu döndürür.
 #[tauri::command]
@@ -406,13 +304,93 @@ pub async fn ekran_goruntusu(uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> R
     Ok(yol.display().to_string())
 }
 
-/// Pushes a local file to `/sdcard/Download/` on the phone.
-/// Yerel bir dosyayı telefonda `/sdcard/Download/` klasörüne gönderir.
+/// Checks `/sys/class/video4linux/*/name` for a `rubycast` virtual camera device and returns `/dev/videoN`.
+/// `/sys/class/video4linux/*/name` içinde `rubycast` sanal kamera aygıtını arar ve `/dev/videoN` döner.
 #[tauri::command]
-pub async fn dosya_gonder(uyg: State<'_, Arc<Uygulama>>, kimlik: String, yol: String) -> Result<(), Hata> {
-    let seri = hazir_seri(uyg.inner(), &kimlik)?;
-    let adb = uyg.adb()?;
-    adb.dosya_gonder(&seri, Path::new(yol.trim())).await
+pub fn kamera_surucu_denetle() -> Option<String> {
+    kamera::surucu_denetle()
+}
+
+/// Starts webcam streaming for a ready phone into the `rubycast` v4l2loopback device and streams preview frames.
+/// Hazır bir telefon için `rubycast` v4l2loopback aygıtına kamera akışını başlatır ve önizleme karelerini aktarır.
+#[tauri::command]
+pub async fn kamera_baslat(
+    app: AppHandle,
+    uyg: State<'_, Arc<Uygulama>>,
+    kimlik: String,
+    ayar: KameraAyar,
+    kanal: Channel<Response>,
+) -> Result<(), Hata> {
+    kamera::baslat(app, uyg.inner().clone(), kimlik, ayar, kanal).await
+}
+
+/// Stops an active webcam session and unloads its virtual microphone modules.
+/// Etkin bir web kamerası oturumunu durdurur ve sanal mikrofon modüllerini kaldırır.
+#[tauri::command]
+pub fn kamera_durdur(uyg: State<'_, Arc<Uygulama>>, kimlik: String) {
+    uyg.kamera.durdur(&kimlik);
+}
+
+/// Returns the latest webcam status snapshot for a device, if active.
+/// Etkinse bir cihazın son kamera durumu özetini döndürür.
+#[tauri::command]
+pub fn kamera_durumu_al(uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Option<KameraDurumuOlayi> {
+    uyg.kamera.durum(&kimlik)
+}
+
+/// Re-attaches a fresh preview channel when the user re-selects an active webcam phone.
+/// Kullanıcı kamerası açık bir telefonu yeniden seçtiğinde yeni önizleme kanalını bağlar.
+#[tauri::command]
+pub fn kamera_onizleme_bagla(uyg: State<'_, Arc<Uygulama>>, kimlik: String, kanal: Channel<Response>) {
+    uyg.kamera.onizleme_bagla(&kimlik, kanal);
+}
+
+/// Detaches the preview channel while keeping the webcam stream running.
+/// Kamera akışını sürdürerek önizleme kanalını ayırır.
+#[tauri::command]
+pub fn kamera_onizleme_ayir(uyg: State<'_, Arc<Uygulama>>, kimlik: String) {
+    uyg.kamera.onizleme_ayir(&kimlik);
+}
+
+/// Flips between the phone's front and back camera while keeping the virtual camera alive.
+/// Sanal kamerayı kapatmadan telefonun ön ve arka kamerası arasında geçiş yapar.
+#[tauri::command]
+pub fn kamera_cevir(app: AppHandle, uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Result<(), Hata> {
+    uyg.kamera.cevir(&app, &kimlik)
+}
+
+/// Turns the phone camera torch on or off. / Telefon kamera fenerini açar veya kapatır.
+#[tauri::command]
+pub fn kamera_fener_ayarla(
+    app: AppHandle,
+    uyg: State<'_, Arc<Uygulama>>,
+    kimlik: String,
+    acik: bool,
+) -> Result<(), Hata> {
+    uyg.kamera.fener_ayarla(&app, &kimlik, acik)
+}
+
+/// Mutes or unmutes the virtual microphone (instant via `pactl`, or enables it mid-call).
+/// Sanal mikrofonu susturur veya açar (`pactl` ile anında, ya da görüşmede açar).
+#[tauri::command]
+pub async fn kamera_mikrofon_ayarla(
+    app: AppHandle,
+    uyg: State<'_, Arc<Uygulama>>,
+    kimlik: String,
+    acik: bool,
+) -> Result<(), Hata> {
+    uyg.kamera.mikrofon_ayarla(&app, &kimlik, acik).await
+}
+
+/// Sets the camera zoom level (`1.0..=10.0`). / Kamera yakınlaştırma oranını (`1.0..=10.0`) ayarlar.
+#[tauri::command]
+pub fn kamera_yakinlastir(
+    app: AppHandle,
+    uyg: State<'_, Arc<Uygulama>>,
+    kimlik: String,
+    oran: f32,
+) -> Result<(), Hata> {
+    uyg.kamera.yakinlastir(&app, &kimlik, oran)
 }
 
 /// Opens Android's Physical Keyboard settings so the user can pick Turkish Q/F for our UHID keyboard ("rubycast").

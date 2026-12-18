@@ -7,12 +7,12 @@
 <script lang="ts">
   // In-app screen mirroring view: renders the phone's H.264 stream on a WebCodecs <canvas>, forwards
   // mouse/touch/scroll/UHID keyboard input over the scrcpy control socket, and provides the floating
-  // Material 3 vertical toolbar, fullscreen mode (H), portrait (G) and landscape (G2) layouts.
+  // Material 3 vertical toolbar (9 buttons), fullscreen mode (H), portrait (G1) and landscape layouts.
   //
   // Uygulama içi ekran yansıtma görünümü: telefonun H.264 akışını WebCodecs <canvas> üzerinde çizer,
   // fare/dokunma/kaydırma/UHID klavye girdilerini scrcpy kontrol soketinden iletir; yüzen Material 3
-  // dikey araç şeridi, tam ekran (H), dikey (G) ve yatay (G2) yerleşimlerini sunar.
-  import { onDestroy, onMount, untrack } from "svelte";
+  // dikey araç şeridi (9 düğme), tam ekran (H), dikey (G1) ve yatay yerleşimlerini sunar.
+  import { onDestroy, onMount } from "svelte";
   import {
     akisBaslat,
     akisDurumuAl,
@@ -20,19 +20,12 @@
     akisTusGonder,
     Channel,
     dokunmaGonder,
-    dokunuslariAyarla,
-    ekranDondur,
     ekranGoruntusuAl,
-    ekranGucuAyarla,
     geriVeyaEkranAc,
     hataMetni,
     kaydirmaGonder,
-    kayitBaslat,
-    kayitDurdur,
     klavyeAyariAc,
     klavyeRaporuGonder,
-    panoOku,
-    panoYapistir,
     tamEkranAyarla,
     type AkisDurumu,
     type Cihaz,
@@ -45,19 +38,16 @@
   import Dugme from "../bilesenler/Dugme.svelte";
   import IkonDugmesi from "../bilesenler/IkonDugmesi.svelte";
   import Kart from "../bilesenler/Kart.svelte";
-  import MetinAlani from "../bilesenler/MetinAlani.svelte";
 
   interface Props {
     cihaz: Cihaz;
     profil: Profil;
     profilHazir: boolean;
     akisDurumu: AkisDurumu | null;
-    kayitBaslangici: number | null;
     ondurdur: () => void;
     ongeriDon: () => void;
     onprofilDegis: (yeni: Profil) => void;
     onbildir: (metin: string, tur?: "bilgi" | "hata") => void;
-    ondosyaGonder: (yol: string) => Promise<boolean>;
     ondisPencereAc: () => void;
   }
 
@@ -66,12 +56,10 @@
     profil,
     profilHazir,
     akisDurumu,
-    kayitBaslangici,
     ondurdur,
     ongeriDon,
     onprofilDegis,
     onbildir,
-    ondosyaGonder,
     ondisPencereAc,
   }: Props = $props();
 
@@ -79,9 +67,6 @@
   let sahneEl = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let klavyeDugme = $state<HTMLButtonElement | null>(null);
-  let dosyaDugme = $state<HTMLButtonElement | null>(null);
-  let dahaFazlaDugme = $state<HTMLButtonElement | null>(null);
-  let menuEl = $state<HTMLDivElement | null>(null);
 
   // Stage & video geometry / Sahne ve video ölçüleri
   let sahneG = $state(960);
@@ -98,29 +83,8 @@
   let seritSoluk = $state(false);
   let seritUzerinde = $state(false);
 
-  let ekranKapali = $state(false);
   let klavyeKartiAcik = $state(false);
   let klavyeAciliyor = $state(false);
-  let dosyaKartiAcik = $state(false);
-  let dosyaYolu = $state("");
-  let dosyaGonderiliyor = $state(false);
-  let menuAcik = $state(false);
-  let menuUst = $state(0);
-  let menuSol = $state(0);
-
-  // Recording elapsed clock / Kayıt geçen süre sayacı
-  let simdiMs = $state(Date.now());
-
-  const kayitSuruyor = $derived(kayitBaslangici !== null);
-  const herhangiAcikKutu = $derived(klavyeKartiAcik || dosyaKartiAcik || menuAcik);
-
-  const kayitSureMetni = $derived.by(() => {
-    if (kayitBaslangici === null) return "";
-    const sn = Math.max(0, Math.floor((simdiMs - kayitBaslangici) / 1000));
-    const dk = Math.floor(sn / 60);
-    const kal = sn % 60;
-    return `${String(dk).padStart(2, "0")}:${String(kal).padStart(2, "0")}`;
-  });
 
   // Top bar subtitle: "USB · 2400×1080 · 60 fps" (omits unknown metrics).
   // Üst çubuk alt satırı: "USB · 2400×1080 · 60 fps" (henüz bilinmeyen ölçüleri yazmaz).
@@ -135,8 +99,8 @@
     return parcalar.join(" · ");
   });
 
-  // Exact canvas & floating toolbar layout matching G-yansitma, G2-yatay and H-tam-ekran.
-  // G-yansitma, G2-yatay ve H-tam-ekran tasarımlarıyla birebir eşleşen canvas ve araç şeridi yerleşimi.
+  // Exact canvas & floating toolbar layout matching G1-yansitma, landscape and fullscreen.
+  // G1-yansitma, yatay ve tam ekran tasarımlarıyla birebir eşleşen canvas ve araç şeridi yerleşimi.
   const yerlesim = $derived.by(() => {
     const vw = ekranG > 0 ? ekranG : 1080;
     const vh = ekranY > 0 ? ekranY : 2400;
@@ -164,8 +128,8 @@
     const canvasY = Math.max(1, Math.floor(vh * olcek));
     const canvasUst = Math.round((sahneY - canvasY) / 2);
 
-    // Center the canvas in portrait (G-yansitma); shift left only when landscape needs room for the toolbar (G2-yatay).
-    // Dikeyde görüntüyü ortala (G-yansitma); yalnızca yatayda şeride yer açmak gerektiğinde sola kaydır (G2-yatay).
+    // Center the canvas in portrait (G1); shift left only when landscape needs room for the toolbar.
+    // Dikeyde görüntüyü ortala (G1); yalnızca yatayda şeride yer açmak gerektiğinde sola kaydır.
     const ortaSol = Math.round((sahneG - canvasG) / 2);
     const canvasSol =
       ortaSol + canvasG + aralik + seritG <= sahneG - kenar
@@ -221,7 +185,6 @@
     void akisBaslat(kimlik, kanal)
       .then(() => akisDurumuAl(kimlik))
       .then((ozet) => {
-        ekranKapali = ozet.ekranKapali;
         if (ozet.genislik && ozet.yukseklik) {
           ekranG = ozet.genislik;
           ekranY = ozet.yukseklik;
@@ -241,7 +204,6 @@
   $effect(() => {
     const kimlik = cihaz.kimlik;
     if (!canvasEl) return;
-    ekranKapali = untrack(() => profil.ekraniKapat);
     akisiKur(kimlik);
     return () => {
       klavyeyiSifirla(kimlik);
@@ -263,17 +225,6 @@
       otomatikKlavyeAcildi.add(cihaz.kimlik);
       klavyeKartiAcik = true;
     }
-  });
-
-  // Tick the recording timer every second only while recording is active (no idle timer).
-  // Kayıt sürerken her saniye sayacı güncelle (boşta zamanlayıcı çalışmaz).
-  $effect(() => {
-    if (kayitBaslangici === null) return;
-    simdiMs = Date.now();
-    const id = window.setInterval(() => {
-      simdiMs = Date.now();
-    }, 1000);
-    return () => window.clearInterval(id);
   });
 
   // Observe stage dimensions so canvas + toolbar stay aligned on every window resize.
@@ -311,13 +262,13 @@
       seritSoluk = false;
       return;
     }
-    if (seritUzerinde || herhangiAcikKutu) {
+    if (seritUzerinde || klavyeKartiAcik) {
       seritSoluk = false;
       return;
     }
     solmaZamanlayici = window.setTimeout(() => {
       solmaZamanlayici = null;
-      if (tamEkran && !seritUzerinde && !herhangiAcikKutu) {
+      if (tamEkran && !seritUzerinde && !klavyeKartiAcik) {
         seritSoluk = true;
       }
     }, 2000);
@@ -326,9 +277,9 @@
   $effect(() => {
     void tamEkran;
     void seritUzerinde;
-    void herhangiAcikKutu;
+    void klavyeKartiAcik;
     if (tamEkran) {
-      if (seritUzerinde || herhangiAcikKutu) {
+      if (seritUzerinde || klavyeKartiAcik) {
         seritSoluk = false;
       }
       solmayiPlanla();
@@ -375,52 +326,6 @@
     }
     solmayiPlanla();
   }
-
-  // --- Overflow (⋮) menu positioning / Diğer işlemler (⋮) menü konumu ---
-
-  function menuKonumla() {
-    if (!dahaFazlaDugme) return;
-    const kenar = 12;
-    const r = dahaFazlaDugme.getBoundingClientRect();
-    const w = menuEl?.offsetWidth ?? 232;
-    const h = menuEl?.offsetHeight ?? 140;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    let sol = r.left - 12 - w;
-    if (sol < kenar && r.right + 12 + w <= vw - kenar) {
-      sol = r.right + 12;
-    }
-    menuSol = Math.round(Math.max(kenar, Math.min(sol, vw - w - kenar)));
-    menuUst = Math.round(Math.max(kenar, Math.min(r.bottom - h, vh - h - kenar)));
-  }
-
-  $effect(() => {
-    if (!menuAcik) return;
-    menuKonumla();
-    const raf = requestAnimationFrame(menuKonumla);
-    const disari = (olay: PointerEvent) => {
-      const hedef = olay.target as Node | null;
-      if (!hedef) return;
-      if (menuEl?.contains(hedef) || dahaFazlaDugme?.contains(hedef)) return;
-      menuAcik = false;
-    };
-    const tus = (olay: KeyboardEvent) => {
-      if (olay.key === "Escape") {
-        olay.stopPropagation();
-        menuAcik = false;
-      }
-    };
-    window.addEventListener("pointerdown", disari, true);
-    window.addEventListener("keydown", tus, true);
-    window.addEventListener("resize", menuKonumla);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("pointerdown", disari, true);
-      window.removeEventListener("keydown", tus, true);
-      window.removeEventListener("resize", menuKonumla);
-    };
-  });
 
   // --- Pointer, wheel & UHID keyboard input / İşaretçi, tekerlek ve UHID klavye girdisi ---
 
@@ -549,7 +454,7 @@
       return;
     }
 
-    if (olay.key === "Escape" && tamEkran && !herhangiAcikKutu) {
+    if (olay.key === "Escape" && tamEkran && !klavyeKartiAcik) {
       olay.preventDefault();
       olay.stopPropagation();
       void tamEkranDegistir(false);
@@ -572,7 +477,7 @@
 
     // Forward physical keys to the phone via UHID only when the video canvas has focus.
     // Fiziksel tuşları telefona UHID üzerinden yalnızca video canvas odaktayken ilet.
-    if (herhangiAcikKutu || document.activeElement !== canvasEl) return;
+    if (klavyeKartiAcik || document.activeElement !== canvasEl) return;
 
     const bilinen = degistiriciBitiBul(olay.code) !== 0 || hidKoduBul(olay.code) !== undefined;
     if (!bilinen) return;
@@ -614,14 +519,6 @@
     }
   }
 
-  async function dondur() {
-    try {
-      await ekranDondur(cihaz.kimlik);
-    } catch (e) {
-      onbildir(hataMetni(e), "hata");
-    }
-  }
-
   async function klavyeAyariniAc() {
     if (klavyeAciliyor) return;
     klavyeAciliyor = true;
@@ -641,84 +538,6 @@
     } catch (e) {
       onbildir(hataMetni(e), "hata");
     }
-  }
-
-  async function kayitDegistir() {
-    try {
-      if (kayitSuruyor) {
-        await kayitDurdur(cihaz.kimlik);
-      } else {
-        await kayitBaslat(cihaz.kimlik);
-      }
-    } catch (e) {
-      onbildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function panoYapistirIslem() {
-    let metin = "";
-    try {
-      metin = await navigator.clipboard.readText();
-    } catch {
-      // WebKitGTK may block navigator.clipboard.readText(); fall back to wl-paste / xclip in Rust.
-      // WebKitGTK navigator.clipboard.readText()'i engelleyebilir; Rust'ta wl-paste / xclip yedeğine düş.
-      try {
-        metin = await panoOku();
-      } catch {
-        metin = "";
-      }
-    }
-    if (!metin) {
-      onbildir(tr.yansitma.pano.bos);
-      return;
-    }
-    try {
-      await panoYapistir(cihaz.kimlik, metin);
-      onbildir(tr.yansitma.pano.yapistirildi);
-    } catch (e) {
-      onbildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function ekranGucuDegistir() {
-    menuAcik = false;
-    const sonrakiAcik = ekranKapali;
-    try {
-      await ekranGucuAyarla(cihaz.kimlik, sonrakiAcik);
-      ekranKapali = !sonrakiAcik;
-    } catch (e) {
-      onbildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function dokunuslariDegistir() {
-    menuAcik = false;
-    const sonraki = !profil.dokunuslar;
-    onprofilDegis({ ...profil, dokunuslar: sonraki });
-    try {
-      await dokunuslariAyarla(cihaz.kimlik, sonraki);
-    } catch (e) {
-      onbildir(hataMetni(e), "hata");
-    }
-  }
-
-  async function dosyaFormGonder(olay: SubmitEvent) {
-    olay.preventDefault();
-    const temiz = dosyaYolu.trim();
-    if (!temiz || dosyaGonderiliyor) return;
-    dosyaGonderiliyor = true;
-    const tamam = await ondosyaGonder(temiz);
-    dosyaGonderiliyor = false;
-    if (tamam) {
-      dosyaYolu = "";
-      dosyaKartiAcik = false;
-    }
-  }
-
-  function kutulariKapat() {
-    klavyeKartiAcik = false;
-    dosyaKartiAcik = false;
-    menuAcik = false;
   }
 </script>
 
@@ -745,13 +564,6 @@
       </div>
 
       <div class="ust-sag">
-        {#if kayitSuruyor}
-          <div class="kayit-gosterge m3-label-m" role="status" aria-label={tr.yansitma.kayitSuruyor(kayitSureMetni)}>
-            <span class="kayit-nokta" aria-hidden="true"></span>
-            <span>{kayitSureMetni}</span>
-          </div>
-        {/if}
-
         <Dugme tur="ton" ikon="kapat" onclick={ondurdur}>
           {tr.eylem.durdur}
         </Dugme>
@@ -812,11 +624,11 @@
         </span>
         <span class="m3-body-m">{tr.yansitma.baglantiKoptu}</span>
         <Dugme tur="dolu" onclick={yenidenBaslat}>{tr.yansitma.yenidenDene}</Dugme>
-        <Dugme tur="metin" onclick={ondisPencereAc}>{tr.yansitma.scrcpyPenceresindeAc}</Dugme>
       </div>
     {/if}
 
-    <!-- Decoder error fallback card / Çözücü hatası yedek kartı -->
+    <!-- Decoder error fallback card (only place external scrcpy window is offered) -->
+    <!-- Çözücü hatası yedek kartı (dış scrcpy penceresinin sunulduğu tek yer) -->
     {#if cozucuHatasi}
       <div class="hata-kart-kap" role="alert">
         <div class="hata-kart">
@@ -856,7 +668,7 @@
       ></div>
     {/if}
 
-    <!-- Floating vertical M3 toolbar / Yüzen dikey M3 araç şeridi -->
+    <!-- Floating vertical M3 toolbar (9 buttons) / Yüzen dikey M3 araç şeridi (9 düğme) -->
     <nav
       class="arac-seridi"
       class:tam-ekran={tamEkran}
@@ -886,19 +698,14 @@
 
       <div class="ayrac" role="separator"></div>
 
-      <!-- Group 3: Device tools / Grup 3: Cihaz araçları -->
-      <IkonDugmesi ikon="dondur" etiket={tr.yansitma.araclar.dondur} ipucuKonum="sag" onclick={dondur} />
+      <!-- Group 3: Keyboard & Screenshot / Grup 3: Klavye ve Ekran görüntüsü -->
       <IkonDugmesi
         bind:el={klavyeDugme}
         ikon="klavye"
         etiket={tr.yansitma.araclar.klavyeDuzeni}
         ipucuKonum="sag"
         etkin={klavyeKartiAcik}
-        onclick={() => {
-          const sonraki = !klavyeKartiAcik;
-          kutulariKapat();
-          klavyeKartiAcik = sonraki;
-        }}
+        onclick={() => (klavyeKartiAcik = !klavyeKartiAcik)}
       />
       <IkonDugmesi
         ikon="kamera"
@@ -907,30 +714,10 @@
         ipucuKonum="sag"
         onclick={ekranGoruntusuAlIslem}
       />
-      <IkonDugmesi
-        ikon="kayit"
-        etiket={kayitSuruyor ? tr.yansitma.araclar.kayitDurdur : tr.yansitma.araclar.kayitBaslat}
-        ipucuKonum="sag"
-        etkin={kayitSuruyor}
-        onclick={kayitDegistir}
-      />
-      <IkonDugmesi
-        bind:el={dosyaDugme}
-        ikon="yukle"
-        etiket={tr.yansitma.araclar.dosyaGonder}
-        ipucuKonum="sag"
-        etkin={dosyaKartiAcik}
-        onclick={() => {
-          const sonraki = !dosyaKartiAcik;
-          kutulariKapat();
-          dosyaKartiAcik = sonraki;
-        }}
-      />
-      <IkonDugmesi ikon="pano" etiket={tr.yansitma.araclar.pano} ipucuKonum="sag" onclick={panoYapistirIslem} />
 
       <div class="ayrac" role="separator"></div>
 
-      <!-- Group 4: View & More / Grup 4: Görünüm ve Diğer -->
+      <!-- Group 4: Fullscreen / Grup 4: Tam ekran -->
       <IkonDugmesi
         ikon="tamEkran"
         etiket={tamEkran ? tr.yansitma.araclar.tamEkrandanCik : tr.yansitma.araclar.tamEkran}
@@ -938,18 +725,6 @@
         ipucuKonum="sag"
         etkin={tamEkran}
         onclick={() => tamEkranDegistir()}
-      />
-      <IkonDugmesi
-        bind:el={dahaFazlaDugme}
-        ikon="dahaFazla"
-        etiket={tr.yansitma.araclar.dahaFazla}
-        ipucuKonum="sag"
-        etkin={menuAcik}
-        onclick={() => {
-          const sonraki = !menuAcik;
-          kutulariKapat();
-          menuAcik = sonraki;
-        }}
       />
     </nav>
   </div>
@@ -994,87 +769,6 @@
     </div>
   </div>
 </Kart>
-
-<!-- Anchored file-send card beside the upload toolbar icon -->
-<!-- Dosya gönder araç düğmesinin yanında açılan kart -->
-<Kart
-  acik={dosyaKartiAcik}
-  tetik={dosyaDugme}
-  yerlesim="yan"
-  genislik={372}
-  etiket={tr.panel.dosyaGonderKart.baslik}
-  kapat={() => (dosyaKartiAcik = false)}
->
-  <div class="kart-ic">
-    <div class="kart-ust">
-      <h3 class="m3-title-m">{tr.panel.dosyaGonderKart.baslik}</h3>
-      <IkonDugmesi ikon="kapat" etiket={tr.eylem.kapat} onclick={() => (dosyaKartiAcik = false)} />
-    </div>
-    <p class="kart-aciklama m3-body-m">{tr.panel.dosyaGonderKart.aciklama}</p>
-    <form class="dosya-form" onsubmit={dosyaFormGonder}>
-      <MetinAlani
-        etiket={tr.panel.dosyaGonderKart.yolEtiket}
-        yerTutucu={tr.panel.dosyaGonderKart.yolYerTutucu}
-        kodTipi
-        devreDisi={dosyaGonderiliyor}
-        bind:deger={dosyaYolu}
-      />
-      <div class="kart-eylemler">
-        <Dugme tur="metin" onclick={() => (dosyaKartiAcik = false)}>{tr.eylem.vazgec}</Dugme>
-        <Dugme tur="dolu" tip="submit" ikon="yukle" devreDisi={!dosyaYolu.trim() || dosyaGonderiliyor}>
-          {tr.eylem.gonder}
-        </Dugme>
-      </div>
-    </form>
-  </div>
-</Kart>
-
-<!-- Anchored M3 overflow menu beside the ⋮ toolbar button -->
-<!-- ⋮ araç düğmesinin yanında açılan M3 menü -->
-{#if menuAcik}
-  <div
-    bind:this={menuEl}
-    class="menu"
-    role="menu"
-    aria-label={tr.yansitma.araclar.dahaFazla}
-    style="top: {menuUst}px; left: {menuSol}px;"
-  >
-    <button type="button" role="menuitem" class="menu-oge m3-body-m" onclick={ekranGucuDegistir}>
-      <Ikon ad="ekranKapat" boyut={18} />
-      <span>{ekranKapali ? tr.yansitma.menu.ekraniAc : tr.yansitma.menu.ekraniKapat}</span>
-    </button>
-
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={profil.dokunuslar}
-      class="menu-oge m3-body-m"
-      onclick={dokunuslariDegistir}
-    >
-      <span class="menu-isaret" aria-hidden="true">
-        {#if profil.dokunuslar}
-          <Ikon ad="tamam" boyut={18} />
-        {/if}
-      </span>
-      <span>{tr.yansitma.menu.dokunuslariGoster}</span>
-    </button>
-
-    <div class="menu-ayrac" role="separator"></div>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="menu-oge m3-body-m"
-      onclick={() => {
-        menuAcik = false;
-        ondisPencereAc();
-      }}
-    >
-      <Ikon ad="oynat" boyut={18} />
-      <span>{tr.yansitma.menu.scrcpyPenceresindeAc}</span>
-    </button>
-  </div>
-{/if}
 
 <style>
   .yansitma-kok {
@@ -1135,26 +829,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    flex-shrink: 0;
-  }
-
-  .kayit-gosterge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 12px;
-    border-radius: var(--sekil-tam);
-    background: var(--m3-error-container);
-    color: var(--m3-on-error-container);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .kayit-nokta {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--sekil-tam);
-    background: var(--m3-error);
     flex-shrink: 0;
   }
 
@@ -1375,82 +1049,10 @@
     color: var(--m3-on-surface-variant);
   }
 
-  .dosya-form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
   .kart-eylemler {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-  }
-
-  .menu {
-    position: fixed;
-    z-index: 70;
-    min-width: 224px;
-    padding: 4px 0;
-    border-radius: var(--sekil-xs);
-    background: var(--m3-surface-container-high);
-    box-shadow: var(--kat-2);
-    display: flex;
-    flex-direction: column;
-  }
-
-  .menu-oge {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    min-height: 44px;
-    padding: 0 16px;
-    color: var(--m3-on-surface);
-    text-align: left;
-    white-space: nowrap;
-  }
-
-  .menu-oge::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: transparent;
-    transition: background-color var(--sure-kisa) var(--egri-standart);
-  }
-
-  .menu-oge:hover::before {
-    background: color-mix(in srgb, currentColor 8%, transparent);
-  }
-
-  .menu-oge:focus-visible {
-    outline-offset: -2px;
-  }
-
-  .menu-oge:focus-visible::before {
-    background: color-mix(in srgb, currentColor 10%, transparent);
-  }
-
-  .menu-oge:active::before {
-    background: color-mix(in srgb, currentColor 12%, transparent);
-  }
-
-  .menu-isaret {
-    width: 18px;
-    height: 18px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--m3-primary);
-    flex-shrink: 0;
-  }
-
-  .menu-ayrac {
-    height: 1px;
-    margin: 4px 0;
-    background: var(--m3-outline-variant);
   }
 </style>
