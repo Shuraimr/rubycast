@@ -14,6 +14,8 @@
     kisayol?: string;
     ipucuKonum?: "alt" | "ust" | "sag" | "sol";
     etkin?: boolean;
+    /** 36px compact size (mirror toolbar). / 36px kompakt boyut (yansıtma araç şeridi). */
+    kucuk?: boolean;
     devreDisi?: boolean;
     el?: HTMLButtonElement | null;
     onclick?: (olay: MouseEvent) => void;
@@ -26,6 +28,7 @@
     kisayol,
     ipucuKonum = "alt",
     etkin,
+    kucuk = false,
     devreDisi = false,
     el = $bindable(null),
     onclick,
@@ -38,6 +41,7 @@
   bind:this={el}
   type="button"
   class="ikon-dugme {gorunenTur}"
+  class:kucuk
   disabled={devreDisi}
   aria-label={etiket}
   aria-pressed={etkin !== undefined ? etkin : undefined}
@@ -63,6 +67,11 @@
       background-color var(--sure-kisa) var(--egri-standart),
       border-color var(--sure-kisa) var(--egri-standart),
       color var(--sure-kisa) var(--egri-standart);
+  }
+
+  .ikon-dugme.kucuk {
+    width: 36px;
+    height: 36px;
   }
 
   /* M3 state layer / M3 durum katmanı */

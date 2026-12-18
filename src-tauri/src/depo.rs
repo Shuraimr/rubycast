@@ -62,6 +62,16 @@ pub enum CihazModu {
     Kamera,
 }
 
+/// Modifier key (M) of the in-app shortcuts: Alt by default because most desktops swallow Super.
+/// Uygulama içi kısayolların değiştirici tuşu (M): çoğu masaüstü Super'i yuttuğu için varsayılan Alt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KisayolTusu {
+    #[default]
+    Alt,
+    Super,
+}
+
 /// Which physical phone camera to stream (`--camera-facing=front|back`).
 /// Hangi fiziksel telefon kamerasının kullanılacağı (`--camera-facing=front|back`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -134,6 +144,11 @@ pub struct Profil {
     /// Neden algılama yerine kayıtlı bayrak: Android seçili UHID klavye düzenini adb üzerinden güvenilir biçimde
     /// vermez (`dumpsys input` her zaman `<not set>` bildirir), bu yüzden kullanıcı onaylayana kadar ipucunu gösteririz.
     pub klavye_ayarlandi: bool,
+    /// M+key shortcuts (back, home, recents, volume) while the mirror view has focus. Default on.
+    /// Yansıtma görünümü odaktayken M+tuş kısayolları (geri, ana ekran, son uygulamalar, ses). Varsayılan açık.
+    pub klavye_kisayollari: bool,
+    /// Modifier (M) of those shortcuts. / Bu kısayolların değiştiricisi (M).
+    pub kisayol_tusu: KisayolTusu,
     pub kamera: KameraAyar,
 }
 
@@ -155,6 +170,8 @@ impl Default for Profil {
             ekrani_kapat: true,
             uyanik_tut: true,
             klavye_ayarlandi: false,
+            klavye_kisayollari: true,
+            kisayol_tusu: KisayolTusu::Alt,
             kamera: KameraAyar::default(),
         }
     }
@@ -359,6 +376,9 @@ mod testler {
         assert!(profil.uyanik_tut);
         assert!(profil.klavye_ayarlandi);
         assert_eq!(profil.cihaz_modu, CihazModu::Ekran);
+        // Older files have no shortcut field: it must default to on. / Eski dosyada alan yok: varsayılan açık olmalı.
+        assert!(profil.klavye_kisayollari);
+        assert_eq!(profil.kisayol_tusu, KisayolTusu::Alt);
         assert_eq!(profil.kamera, KameraAyar::default());
         assert_eq!(profil.otomatik_bit_hizi_mbps(), 8);
 

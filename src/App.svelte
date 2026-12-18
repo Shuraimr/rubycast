@@ -61,6 +61,8 @@
       ekraniKapat: true,
       uyanikTut: true,
       klavyeAyarlandi: false,
+      klavyeKisayollari: true,
+      kisayolTusu: "alt",
       kamera: {
         yon: "front",
         boyut: "1280x720",

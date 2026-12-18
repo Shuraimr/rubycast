@@ -12,6 +12,7 @@
   import Anahtar from "../bilesenler/Anahtar.svelte";
   import Secici from "../bilesenler/Secici.svelte";
   import ModSecimi from "../bilesenler/ModSecimi.svelte";
+  import KisayolSecimi from "../bilesenler/KisayolSecimi.svelte";
   import KameraBolmesi from "./KameraBolmesi.svelte";
 
   interface Props {
@@ -196,6 +197,9 @@
           acik={profil.uyanikTut}
           onchange={(v) => profilGuncelle("uyanikTut", v)}
         />
+        <!-- Applies only at the next mirror start (scrcpy server parameter). / Yalnızca sonraki yansıtma başlangıcında geçerli. -->
+        <p class="ipucu m3-body-s">{tr.panel.uyanikTutIpucu}</p>
+        <KisayolSecimi deger={profil.kisayolTusu} onchange={(v) => profilGuncelle("kisayolTusu", v)} />
         {#if profil.klavyeAyarlandi}
           <div class="klavye-satir">
             <span class="klavye-satir-etiket m3-body-l">{tr.panel.klavye.ayarSatiri}</span>
@@ -262,6 +266,11 @@
   .ayar-liste {
     display: flex;
     flex-direction: column;
+  }
+
+  .ipucu {
+    margin: -4px 0 4px;
+    color: var(--m3-on-surface-variant);
   }
 
   .klavye-satir {

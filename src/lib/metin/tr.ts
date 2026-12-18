@@ -98,6 +98,10 @@ export const tr = {
     sesiAktar: "Sesi aktar",
     ekraniKapat: "Telefon ekranını kapat",
     uyanikTut: "Uyanık tut",
+    uyanikTutIpucu: "Sonraki yansıtmada geçerli",
+    kisayolTusu: "Kısayol tuşu",
+    kisayolTusuAlt: "Alt",
+    kisayolTusuSuper: "Super",
     canliFps: (fps: number) => `${fps} fps`,
     klavye: {
       baslik: "Türkçe harfler için klavye düzenini seç",
@@ -187,6 +191,10 @@ sudo modprobe v4l2loopback`,
       sesEksi: "Sesi azalt",
       guc: "Güç / Ekran",
       klavyeDuzeni: "Klavye düzeni",
+      // Tooltip shows the chosen modifier so it never disagrees with the setting.
+      // İpucu seçili değiştiriciyi gösterir; ayarla çelişmez.
+      kisayollarIpucu: (m: string) =>
+        `Klavye kısayolları (${m}+B geri, ${m}+H ana ekran, ${m}+S son uygulamalar, ${m}+↑/↓ ses, ${m}+P güç)`,
       ekranGoruntusu: "Ekran görüntüsü",
       ekranGoruntusuKisayol: "Ctrl+S",
       tamEkran: "Tam ekran",

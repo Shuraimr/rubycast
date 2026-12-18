@@ -31,8 +31,8 @@ use tokio::sync::{mpsc, watch};
 
 use crate::adb::{self, Adb};
 use crate::depo::Profil;
-use crate::tarama::CihazDurumu;
-use crate::yansitma;
+use crate::tarama::{Baglanti, CihazDurumu};
+use crate::yansitma::{self, YardimciSurec};
 use crate::{kilitle, Hata, Uygulama};
 
 /// Remote path on the phone where scrcpy-server is pushed. / scrcpy-server'ın telefona yüklendiği yol.
@@ -387,6 +387,35 @@ struct AkisTutamaci {
     tampon: Mutex<GopTamponu>,
     forward_port: Mutex<Option<u16>>,
     ekran_kapali: Mutex<bool>,
+    /// The profile currently applied to this session; live changes update it (see `Akis::profil_degisti`).
+    /// Bu oturumda şu an uygulanan profil; canlı değişiklikler bunu günceller (bkz. `Akis::profil_degisti`).
+    profil: Mutex<Profil>,
+    /// Running companion audio process, if any; kept here so the audio toggle can start/stop it mid-session.
+    /// Çalışan eşlik eden ses süreci (varsa); ses anahtarı oturum sürerken başlatıp durdurabilsin diye burada tutulur.
+    ses_sureci: Mutex<Option<YardimciSurec>>,
+    scrcpy: PathBuf,
+    baglanti: Baglanti,
+}
+
+/// What changed between two profiles that can be applied while a session is running.
+/// İki profil arasında, oturum sürerken uygulanabilen değişiklikler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct CanliFark {
+    /// New audio setting, if it changed. / Ses ayarı değiştiyse yeni değeri.
+    ses: Option<bool>,
+    /// New "turn phone screen off" setting, if it changed. / "Telefon ekranını kapat" değiştiyse yeni değeri.
+    ekrani_kapat: Option<bool>,
+}
+
+/// Compares the live-changeable settings. `uyanik_tut` is deliberately absent: it is a scrcpy server parameter fixed
+/// at start, so it only applies to the next session.
+/// Canlı değişebilen ayarları karşılaştırır. `uyanik_tut` bilerek yok: scrcpy sunucu parametresidir, başlangıçta
+/// sabitlenir; yalnızca sonraki oturumda geçerli olur.
+fn canli_fark(eski: &Profil, yeni: &Profil) -> CanliFark {
+    CanliFark {
+        ses: (eski.ses != yeni.ses).then_some(yeni.ses),
+        ekrani_kapat: (eski.ekrani_kapat != yeni.ekrani_kapat).then_some(yeni.ekrani_kapat),
+    }
 }
 
 impl AkisTutamaci {
@@ -457,6 +486,41 @@ impl Akis {
     /// Önceden kodlanmış kontrol baytlarını cihazın kontrol soketinden gönderir.
     pub fn kontrol_gonder(&self, kimlik: &str, baytlar: Vec<u8>) -> Result<(), Hata> {
         self.tutamac(kimlik)?.kontrol_gonder(baytlar)
+    }
+
+    /// Applies live-changeable profile settings (audio, phone screen off) to a running session; no-op when the
+    /// device is not mirrored in-app. Called from `profil_kaydet`, so no extra Tauri command is needed.
+    /// Çalışan oturuma canlı değişebilen profil ayarlarını (ses, telefon ekranını kapat) uygular; cihaz uygulama
+    /// içinde yansıtılmıyorsa hiçbir şey yapmaz. `profil_kaydet` içinden çağrılır, ek Tauri komutu gerekmez.
+    pub fn profil_degisti(&self, kimlik: &str, yeni: &Profil) {
+        let Ok(t) = self.tutamac(kimlik) else { return };
+        let fark = {
+            let mut mevcut = kilitle(&t.profil);
+            let fark = canli_fark(&mevcut, yeni);
+            *mevcut = yeni.clone();
+            fark
+        };
+        match fark.ses {
+            Some(true) => {
+                let mut kilit = kilitle(&t.ses_sureci);
+                if kilit.is_none() {
+                    *kilit = Some(yansitma::ses_baslat(t.seri.clone(), t.adb.clone(), t.scrcpy.clone(), t.baglanti));
+                }
+            }
+            Some(false) => {
+                if let Some(ses) = kilitle(&t.ses_sureci).take() {
+                    ses.durdur();
+                }
+            }
+            None => {}
+        }
+        if let Some(kapat) = fark.ekrani_kapat {
+            // Only mark the screen as off when the message could actually be queued, so teardown restores it.
+            // İleti gerçekten kuyruğa girdiyse ekranı kapalı say; kapatma sırasında geri açılabilsin.
+            if t.kontrol_gonder(kodla_ekran_gucu(!kapat)).is_ok() {
+                *kilitle(&t.ekran_kapali) = kapat;
+            }
+        }
     }
 
     /// Stops one active in-app mirroring session. / Etkin bir uygulama içi yansıtma oturumunu durdurur.
@@ -535,6 +599,7 @@ pub async fn baslat(
         .ok_or_else(|| Hata::Scrcpy("scrcpy sürüm satırı ayrıştırılamadı".to_string()))?;
     let profil = uyg.depo.profil(&kimlik);
 
+    let baglanti = cihaz.baglanti;
     let (durdur_tx, durdur_rx) = watch::channel(false);
     let tutamac = Arc::new(AkisTutamaci {
         seri: seri.clone(),
@@ -546,6 +611,10 @@ pub async fn baslat(
         tampon: Mutex::new(GopTamponu::default()),
         forward_port: Mutex::new(None),
         ekran_kapali: Mutex::new(false),
+        profil: Mutex::new(profil.clone()),
+        ses_sureci: Mutex::new(None),
+        scrcpy: scrcpy.clone(),
+        baglanti,
     });
 
     {
@@ -681,7 +750,10 @@ async fn bir_kez_akis(
 
     // 3. Start scrcpy-server via `adb shell app_process` (argument array, no shell concatenation).
     // 3. `adb shell app_process` ile scrcpy-server'ı başlat (argüman dizisi, kabuk birleştirmesi yok).
-    let args = sunucu_argumanlari(&bilgi.seri, &bilgi.surum, &scid_hex, &bilgi.profil);
+    // Use the profile as it is now (it may have changed live since the session started, e.g. before a reconnect).
+    // Profili şimdiki haliyle kullan (oturum başladığından beri canlı değişmiş olabilir; ör. yeniden bağlanmadan önce).
+    let profil = kilitle(&tutamac.profil).clone();
+    let args = sunucu_argumanlari(&bilgi.seri, &bilgi.surum, &scid_hex, &profil);
     let mut sunucu = match crate::ortam::komut(bilgi.adb.yol())
         .args(&args)
         .stdin(Stdio::null())
@@ -777,18 +849,21 @@ async fn bir_kez_akis(
     // Register virtual UHID keyboard ("rubycast") and apply initial screen-off profile option.
     // Sanal UHID klavyeyi ("rubycast") kaydet ve başlangıçtaki ekranı kapatma profil ayarını uygula.
     let _ = kontrol_tx.send(kodla_uhid_olustur(UHID_KLAVYE_ID, UHID_KLAVYE_ADI, &UHID_RAPOR_TANIMI));
-    if bilgi.profil.ekrani_kapat {
+    if profil.ekrani_kapat {
         let _ = kontrol_tx.send(kodla_ekran_gucu(false));
         *kilitle(&tutamac.ekran_kapali) = true;
     }
 
     // Start companion audio player if enabled in profile.
     // Profilde açıksa eşlik eden ses oynatıcısını başlat.
-    let ses_sureci = if bilgi.profil.ses {
-        Some(yansitma::ses_baslat(bilgi.seri.clone(), bilgi.adb.clone(), bilgi.scrcpy.clone()))
-    } else {
-        None
-    };
+    if profil.ses {
+        *kilitle(&tutamac.ses_sureci) = Some(yansitma::ses_baslat(
+            bilgi.seri.clone(),
+            bilgi.adb.clone(),
+            bilgi.scrcpy.clone(),
+            tutamac.baglanti,
+        ));
+    }
 
     durum_yayinla(app, &bilgi.kimlik, "bagli", None, None, None);
 
@@ -902,7 +977,7 @@ async fn bir_kez_akis(
     let _ = tokio::time::timeout(Duration::from_millis(200), kontrol_yazici).await;
     kontrol_okuyucu.abort();
 
-    if let Some(ses) = ses_sureci {
+    if let Some(ses) = kilitle(&tutamac.ses_sureci).take() {
         ses.durdur();
     }
     let _ = sunucu.kill().await;
@@ -1036,6 +1111,19 @@ fn gunluge_aktar<R: AsyncRead + Unpin + Send + 'static>(akis: R, etiket: &'stati
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn canli_fark_yalniz_degisenleri_verir() {
+        let eski = Profil::default();
+        assert_eq!(canli_fark(&eski, &eski), CanliFark::default());
+
+        let yeni = Profil { ses: false, ekrani_kapat: false, uyanik_tut: false, ..Profil::default() };
+        // uyanik_tut is not live-changeable, so it never shows up. / uyanik_tut canlı değişmez, görünmez.
+        assert_eq!(canli_fark(&eski, &yeni), CanliFark { ses: Some(false), ekrani_kapat: Some(false) });
+
+        let sadece_ses = Profil { ses: false, ..Profil::default() };
+        assert_eq!(canli_fark(&eski, &sadece_ses), CanliFark { ses: Some(false), ekrani_kapat: None });
+    }
 
     #[test]
     fn oturum_paketi_ayristirma() {

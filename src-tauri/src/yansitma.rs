@@ -26,7 +26,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::adb::Adb;
 use crate::depo::Profil;
-use crate::tarama::CihazDurumu;
+use crate::tarama::{Baglanti, CihazDurumu};
 use crate::{kilitle, Hata, Uygulama};
 
 /// How many times a dropped mirror is restarted. / Kopan bir yansıtma kaç kez yeniden başlatılır.
@@ -117,13 +117,36 @@ impl YardimciSurec {
     }
 }
 
+/// Argument array of the audio-only scrcpy process. / Yalnız-ses scrcpy sürecinin argüman dizisi.
+///
+/// Why these values: scrcpy's defaults (Opus 128 kbit/s, 50 ms buffer) sounded muffled and choppy. Over USB there is
+/// plenty of bandwidth, so we ask for lossless raw PCM; over Wi-Fi we keep Opus but at 256 kbit/s. An 80 ms buffer
+/// stops underruns (crackling); the extra 30 ms of delay is not noticeable when mirroring.
+/// Neden bu değerler: scrcpy varsayılanları (Opus 128 kbit/sn, 50 ms tampon) boğuk ve kesik duyuluyordu. USB'de bant
+/// genişliği bol, bu yüzden kayıpsız ham PCM istenir; Wi-Fi'de Opus kalır ama 256 kbit/sn olur. 80 ms tampon kesilmeleri
+/// önler; yansıtmada fazladan 30 ms gecikme fark edilmez.
+pub fn ses_argumanlari(seri: &str, baglanti: Baglanti) -> Vec<String> {
+    let mut a: Vec<String> = ["-s", seri, "--no-video", "--no-window", "--no-control"].iter().map(|s| s.to_string()).collect();
+    match baglanti {
+        Baglanti::Usb => a.push("--audio-codec=raw".into()),
+        Baglanti::Wifi => {
+            a.push("--audio-codec=opus".into());
+            a.push("--audio-bit-rate=256K".into());
+        }
+    }
+    a.push("--audio-buffer=80".into());
+    a
+}
+
 /// Starts scrcpy's built-in audio player alongside our in-app video stream (with `ADB=<single adb>`).
 /// Uygulama içi video akışımızın yanında scrcpy'nin kendi ses oynatıcısını başlatır (`ADB=<tek adb>` ile).
-pub fn ses_baslat(seri: String, adb: Adb, scrcpy: PathBuf) -> YardimciSurec {
+///
+/// `baglanti` picks the audio codec (see `ses_argumanlari`). / `baglanti` ses kodeğini seçer (bkz. `ses_argumanlari`).
+pub fn ses_baslat(seri: String, adb: Adb, scrcpy: PathBuf, baglanti: Baglanti) -> YardimciSurec {
     let (durdur_tx, mut durdur_rx) = watch::channel(false);
     tauri::async_runtime::spawn(async move {
         let mut cocuk = match crate::ortam::komut(&scrcpy)
-            .args(["-s", &seri, "--no-video", "--no-window", "--no-control"])
+            .args(ses_argumanlari(&seri, baglanti))
             .env("ADB", adb.yol())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -387,6 +410,26 @@ fn argumanlar(o: &Oturum) -> Vec<String> {
 #[cfg(test)]
 mod testler {
     use super::*;
+
+    #[test]
+    fn ses_argumanlari_usb_ham_pcm() {
+        let a = ses_argumanlari("ABC123", Baglanti::Usb);
+        assert_eq!(a[0], "-s");
+        assert_eq!(a[1], "ABC123");
+        assert!(a.contains(&"--no-video".to_string()));
+        assert!(a.contains(&"--audio-codec=raw".to_string()));
+        assert!(a.contains(&"--audio-buffer=80".to_string()));
+        assert!(!a.iter().any(|x| x.starts_with("--audio-bit-rate")));
+    }
+
+    #[test]
+    fn ses_argumanlari_wifi_opus_256k() {
+        let a = ses_argumanlari("192.168.1.5:5555", Baglanti::Wifi);
+        assert!(a.contains(&"--audio-codec=opus".to_string()));
+        assert!(a.contains(&"--audio-bit-rate=256K".to_string()));
+        assert!(a.contains(&"--audio-buffer=80".to_string()));
+        assert!(!a.contains(&"--audio-codec=raw".to_string()));
+    }
 
     #[test]
     fn fps_satiri() {

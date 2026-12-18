@@ -129,6 +129,9 @@ export const ikonYollari = {
     { t: "path", d: "M16 12h.001" },
     { t: "path", d: "M7 16h10" },
   ],
+  kisayol: [
+    { t: "path", d: "M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" },
+  ],
   ayar: [
     { t: "line", x1: 4, y1: 8, x2: 20, y2: 8 },
     { t: "line", x1: 4, y1: 16, x2: 20, y2: 16 },

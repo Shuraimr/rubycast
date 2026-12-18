@@ -8,6 +8,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { KisayolTusu } from "./kisayollar";
 import { tr } from "./metin/tr";
 
 export type Baglanti = "wifi" | "usb";
@@ -54,6 +55,7 @@ export interface Ayarlar {
   yenidenBaglan: boolean;
 }
 
+export type { KisayolTusu };
 export type CihazModu = "ekran" | "kamera";
 export type KameraYonu = "front" | "back";
 
@@ -73,6 +75,8 @@ export interface Profil {
   ekraniKapat: boolean;
   uyanikTut: boolean;
   klavyeAyarlandi: boolean;
+  klavyeKisayollari: boolean;
+  kisayolTusu: KisayolTusu;
   kamera: KameraAyar;
 }
 

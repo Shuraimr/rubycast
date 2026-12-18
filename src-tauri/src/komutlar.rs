@@ -97,7 +97,11 @@ pub fn profil_al(uyg: State<'_, Arc<Uygulama>>, kimlik: String) -> Profil {
 /// Bir cihazın yansıtma profilini anında `~/.config/rubycast/ayarlar.json` içine kaydeder.
 #[tauri::command]
 pub fn profil_kaydet(uyg: State<'_, Arc<Uygulama>>, kimlik: String, profil: Profil) -> Result<(), Hata> {
-    uyg.depo.profil_kaydet(&kimlik, profil)
+    uyg.depo.profil_kaydet(&kimlik, profil.clone())?;
+    // A running in-app session picks up audio / screen-off changes right away.
+    // Çalışan bir uygulama içi oturum ses / ekranı kapat değişikliklerini hemen uygular.
+    uyg.akis.profil_degisti(&kimlik, &profil);
+    Ok(())
 }
 
 /// Loads global application settings. / Genel uygulama ayarlarını yükler.

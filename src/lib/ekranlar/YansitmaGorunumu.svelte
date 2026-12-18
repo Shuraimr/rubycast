@@ -32,6 +32,7 @@
     type Profil,
   } from "../api";
   import { degistiriciBitiBul, HidKlavyeDurumu, hidKoduBul } from "../klavyeHid";
+  import { degistiriciKodlari, kisayolEylemiBul, tekrarlanabilirMi, type KisayolEylemi } from "../kisayollar";
   import { tr } from "../metin/tr";
   import { VideoCozucu } from "../videoCozucu";
   import Ikon from "../ikonlar/Ikon.svelte";
@@ -118,9 +119,11 @@
       };
     }
 
-    const kenar = 8;
+    // Tight layout: video 4px from the top bar / window bottom, toolbar glued 8px to the video's right edge.
+    // Sıkı yerleşim: video üst çubuğa / pencere altına 4px, araç şeridi videonun sağ kenarına 8px yapışık.
+    const kenar = 4;
     const aralik = 8;
-    const seritG = 48; // 40px button + 4px padding each side / 40px düğme + iki yanda 4px dolgu
+    const seritG = 44; // 36px button + 4px padding each side / 36px düğme + iki yanda 4px dolgu
     const maksG = Math.max(120, sahneG - kenar * 2 - aralik - seritG);
     const maksY = Math.max(120, sahneY - kenar * 2);
     const olcek = Math.min(maksG / vw, maksY / vh);
@@ -475,6 +478,36 @@
       return;
     }
 
+    // Modifier + key shortcuts (Alt or Super + B/H/S/arrows/P) become phone actions and never reach the phone as keys.
+    // The chosen modifier key itself is also kept off the phone while shortcuts are on (AltGr is not affected).
+    // Değiştirici + tuş kısayolları (Alt ya da Super + B/H/S/oklar/P) telefon eylemine dönüşür, telefona tuş olarak
+    // gitmez. Kısayollar açıkken seçili değiştirici tuşun kendisi de telefona gönderilmez (AltGr etkilenmez).
+    if (profil.klavyeKisayollari && !klavyeKartiAcik && !girdiIci) {
+      const eylem = kisayolEylemiBul(
+        {
+          code: olay.code,
+          altKey: olay.altKey,
+          metaKey: olay.metaKey,
+          ctrlKey: olay.ctrlKey,
+          shiftKey: olay.shiftKey,
+          altGr: olay.getModifierState("AltGraph"),
+        },
+        profil.kisayolTusu,
+      );
+      if (eylem) {
+        olay.preventDefault();
+        olay.stopPropagation();
+        if (!olay.repeat || tekrarlanabilirMi(eylem)) {
+          void kisayolCalistir(eylem);
+        }
+        return;
+      }
+      if (degistiriciKodlari(profil.kisayolTusu).includes(olay.code)) {
+        olay.preventDefault();
+        return;
+      }
+    }
+
     // Forward physical keys to the phone via UHID only when the video canvas has focus.
     // Fiziksel tuşları telefona UHID üzerinden yalnızca video canvas odaktayken ilet.
     if (klavyeKartiAcik || document.activeElement !== canvasEl) return;
@@ -518,6 +551,36 @@
       onbildir(hataMetni(e), "hata");
     }
   }
+
+  // Android key codes: HOME 3, VOLUME_UP 24, VOLUME_DOWN 25, POWER 26, APP_SWITCH 187.
+  // Android tuş kodları: HOME 3, VOLUME_UP 24, VOLUME_DOWN 25, POWER 26, APP_SWITCH 187.
+  function kisayolCalistir(eylem: KisayolEylemi) {
+    switch (eylem) {
+      case "geri":
+        return geriBas();
+      case "ana":
+        return tusBas(3);
+      case "son":
+        return tusBas(187);
+      case "sesArti":
+        return tusBas(24);
+      case "sesEksi":
+        return tusBas(25);
+      case "guc":
+        return tusBas(26);
+    }
+  }
+
+  function kisayollariDegistir() {
+    // Release any held keys so the phone never sees a stuck modifier after the switch.
+    // Anahtardan sonra telefon takılı değiştirici görmesin diye basılı tuşları bırak.
+    klavyeyiSifirla();
+    onprofilDegis({ ...profil, klavyeKisayollari: !profil.klavyeKisayollari });
+  }
+
+  const kisayolIpucu = $derived(
+    tr.yansitma.araclar.kisayollarIpucu(profil.kisayolTusu === "alt" ? "Alt" : "Super"),
+  );
 
   async function klavyeAyariniAc() {
     if (klavyeAciliyor) return;
@@ -685,21 +748,22 @@
       }}
     >
       <!-- Group 1: Navigation / Grup 1: Gezinme -->
-      <IkonDugmesi ikon="geri" etiket={tr.yansitma.araclar.geri} ipucuKonum="sag" onclick={geriBas} />
-      <IkonDugmesi ikon="ana" etiket={tr.yansitma.araclar.ana} ipucuKonum="sag" onclick={() => tusBas(3)} />
-      <IkonDugmesi ikon="son" etiket={tr.yansitma.araclar.son} ipucuKonum="sag" onclick={() => tusBas(187)} />
+      <IkonDugmesi kucuk ikon="geri" etiket={tr.yansitma.araclar.geri} ipucuKonum="sag" onclick={geriBas} />
+      <IkonDugmesi kucuk ikon="ana" etiket={tr.yansitma.araclar.ana} ipucuKonum="sag" onclick={() => tusBas(3)} />
+      <IkonDugmesi kucuk ikon="son" etiket={tr.yansitma.araclar.son} ipucuKonum="sag" onclick={() => tusBas(187)} />
 
       <div class="ayrac" role="separator"></div>
 
       <!-- Group 2: Hardware keys / Grup 2: Donanım tuşları -->
-      <IkonDugmesi ikon="sesArti" etiket={tr.yansitma.araclar.sesArti} ipucuKonum="sag" onclick={() => tusBas(24)} />
-      <IkonDugmesi ikon="sesEksi" etiket={tr.yansitma.araclar.sesEksi} ipucuKonum="sag" onclick={() => tusBas(25)} />
-      <IkonDugmesi ikon="guc" etiket={tr.yansitma.araclar.guc} ipucuKonum="sag" onclick={() => tusBas(26)} />
+      <IkonDugmesi kucuk ikon="sesArti" etiket={tr.yansitma.araclar.sesArti} ipucuKonum="sag" onclick={() => tusBas(24)} />
+      <IkonDugmesi kucuk ikon="sesEksi" etiket={tr.yansitma.araclar.sesEksi} ipucuKonum="sag" onclick={() => tusBas(25)} />
+      <IkonDugmesi kucuk ikon="guc" etiket={tr.yansitma.araclar.guc} ipucuKonum="sag" onclick={() => tusBas(26)} />
 
       <div class="ayrac" role="separator"></div>
 
       <!-- Group 3: Keyboard & Screenshot / Grup 3: Klavye ve Ekran görüntüsü -->
       <IkonDugmesi
+        kucuk
         bind:el={klavyeDugme}
         ikon="klavye"
         etiket={tr.yansitma.araclar.klavyeDuzeni}
@@ -708,6 +772,7 @@
         onclick={() => (klavyeKartiAcik = !klavyeKartiAcik)}
       />
       <IkonDugmesi
+        kucuk
         ikon="kamera"
         etiket={tr.yansitma.araclar.ekranGoruntusu}
         kisayol={tr.yansitma.araclar.ekranGoruntusuKisayol}
@@ -717,8 +782,22 @@
 
       <div class="ayrac" role="separator"></div>
 
-      <!-- Group 4: Fullscreen / Grup 4: Tam ekran -->
+      <!-- Group 4: Shortcut switch (on = selected tonal style) / Grup 4: Kısayol anahtarı (açık = seçili ton stili) -->
       <IkonDugmesi
+        kucuk
+        ikon="kisayol"
+        tur="ton"
+        etiket={kisayolIpucu}
+        ipucuKonum="sag"
+        etkin={profil.klavyeKisayollari}
+        onclick={kisayollariDegistir}
+      />
+
+      <div class="ayrac" role="separator"></div>
+
+      <!-- Group 5: Fullscreen / Grup 5: Tam ekran -->
+      <IkonDugmesi
+        kucuk
         ikon="tamEkran"
         etiket={tamEkran ? tr.yansitma.araclar.tamEkrandanCik : tr.yansitma.araclar.tamEkran}
         kisayol={tr.yansitma.araclar.tamEkranKisayol}
@@ -786,13 +865,13 @@
   }
 
   .ust-cubuk {
-    height: 56px;
+    height: 48px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 12px 0 8px;
+    padding: 0 8px;
     background: var(--m3-surface);
   }
 
@@ -837,7 +916,8 @@
     min-height: 0;
     position: relative;
     overflow: hidden;
-    background: var(--m3-surface-container-lowest);
+    /* Same surface as the top bar: no card or frame around the video. / Üst çubukla aynı yüzey: videonun çevresinde kart/çerçeve yok. */
+    background: var(--m3-surface);
   }
 
   .sahne.tam-ekran {
@@ -981,8 +1061,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 2px;
     padding: 4px;
-    border-radius: 24px;
+    border-radius: 22px;
     background: var(--m3-surface-container-high);
     box-shadow: var(--kat-2);
     max-height: calc(100% - 16px);
