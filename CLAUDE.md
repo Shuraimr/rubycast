@@ -18,8 +18,16 @@ Figma: `0EhZpFo5rAmuzjcFG5DROp` (sayfa 06 · v1 güncel). Kod: `src-tauri/src/` 
 
 ## Komutlar
 
-- Kabuk `nix develop`; geliştirme `nix develop -c npm run tauri dev`.
-- Derleme GitHub'da: `main`'e push → `.github/workflows/derle.yml` (tip, test, clippy, deb/rpm/AppImage yapıtları). Belge commit'leri derlenmez.
+- Yerelde yalnızca `nix develop -c npm run check`. `tauri dev`, `cargo` ve paketleme bu bilgisayarda çalışmaz.
+- Derleme GitHub'da: her dala push → `.github/workflows/derle.yml` (tip, test, clippy, deb/rpm/AppImage yapıtları). Belge commit'leri derlenmez.
+- Yapıtı diske indir: `gh run download <id> -D ~/İndirilenler/rubycast-deneme/` (`/tmp` RAM'dir).
+
+## Dal düzeni (her iş kendi dalında)
+
+- Görev = dal `is/<kısa-ad>` + worktree `~/Projeler/rubycast-isler/<kısa-ad>`: `git worktree add -b is/<ad> ~/Projeler/rubycast-isler/<ad> main`.
+- Model yalnızca kendi worktree'sinde çalışır; `main` klasörüne dokunmaz. Aynı dosyaya iki iş aynı anda girmez.
+- Push'tan sonra CI o dalı derler; kullanıcı dener. Onaylanınca `main`'e birleştirilir, dal ve worktree silinir (`git worktree remove`).
+- Aynı anda en çok 2–3 açık iş.
 
 ## Kurallar
 

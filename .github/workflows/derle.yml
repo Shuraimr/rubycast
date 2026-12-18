@@ -9,10 +9,13 @@ name: Derle
 
 on:
   push:
-    branches: [main]
+    # Build every branch (not just main) because each task lives on its own branch and needs testable packages.
+    # No pull_request trigger: pushing to an in-repo branch already runs this workflow, so PR would duplicate it.
+    # Yalnızca main değil her dal derlenir; her görev kendi dalında yürür ve denenebilir paket ister.
+    # pull_request tetiği yok: aynı repodaki dala push zaten bunu çalıştırır, PR aynı işi iki kez yapardı.
+    branches: ["**"]
     # Docs-only commits don't need a build. / Yalnızca belge değişen commit'ler derleme istemez.
     paths-ignore: ["docs/**", "**.md"]
-  pull_request:
   # "Run workflow" button on the Actions tab. / Actions sekmesindeki "Run workflow" düğmesi.
   workflow_dispatch:
 
@@ -83,9 +86,21 @@ jobs:
       - name: Paketle (deb, rpm, AppImage)
         run: npx --yes @tauri-apps/cli@2 build
 
+      # Include the branch name and short SHA in the artifact name so builds from different branches are easy to tell apart;
+      # slashes in branch names (e.g. `is/foo`) are invalid in artifact names, so replace them with hyphens.
+      # Farklı dalların paketlerini ayırt etmek için yapıt adına dal adı ve kısa SHA eklenir;
+      # dal adındaki `/` (ör. `is/foo`) yapıt adında geçersizdir, bu yüzden `-` ile değiştirilir.
+      - name: Yapıt adını hazırla
+        env:
+          DAL: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          dal="${DAL//\//-}"
+          echo "YAPIT_ADI=rubycast-linux-${dal}-${SHA:0:7}" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: rubycast-linux-${{ github.sha }}
+          name: ${{ env.YAPIT_ADI }}
           path: |
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
